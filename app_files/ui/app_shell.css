@@ -5668,3 +5668,88 @@ th.num {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ══════════════════════════════════════════════════
+   v21 資料新鮮度提示、即時報價同步面板、手機工具抽屜
+══════════════════════════════════════════════════ */
+.freshness-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(181, 106, 13, 0.32);
+  border-radius: 12px;
+  background: var(--warn-soft);
+  color: #7a4608;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.freshness-banner[hidden] { display: none; }
+.freshness-banner span { flex: 1 1 240px; min-width: 0; }
+.freshness-banner button { min-height: 32px; padding: 4px 12px; font-size: 0.78rem; }
+
+.live-sync-panel { margin-bottom: 14px; }
+.live-sync-panel .kv-row strong { font-size: 0.8rem; text-align: right; overflow-wrap: anywhere; }
+.live-sync-error { margin: 8px 0; color: #7a4608; background: var(--warn-soft); }
+.live-sync-attempts { font-size: 0.76rem; }
+.live-sync-attempts td { white-space: nowrap; }
+.live-sync-muted { margin: 8px 0 0; color: var(--muted); font-size: 0.74rem; line-height: 1.55; }
+.status-good { color: var(--good); }
+.status-bad { color: var(--warn); }
+
+/* 抽屜包裝層：桌機與收合狀態不影響既有版面 */
+.sidebar-tools { display: contents; }
+.sidebar-tools-head { display: none; }
+.sidebar-backdrop { display: none; }
+
+@media (max-width: 900px) {
+  /* 手機：搜尋與主題切換也收進「☰ 主題 / 股池」抽屜，頂端只留品牌與資料身分列 */
+  .sidebar:not(.mobile-tools-open) .sidebar-search,
+  .sidebar:not(.mobile-tools-open) #filterRow {
+    display: none !important;
+  }
+  .sidebar.mobile-tools-open .sidebar-tools {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 140;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(88vw, 360px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(12px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: #fbf8f3;
+    border-right: 1px solid var(--line-strong);
+    box-shadow: 10px 0 36px rgba(35, 26, 17, 0.24);
+  }
+  .sidebar.mobile-tools-open .sidebar-tools-head {
+    position: sticky;
+    top: calc(-12px - env(safe-area-inset-top));
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 4px;
+    padding: 6px 0 8px;
+    border-bottom: 1px solid var(--line);
+    background: #fbf8f3;
+  }
+  .sidebar-tools-close { min-height: 40px; padding: 6px 12px; }
+  body.mobile-tools-drawer-open { overflow: hidden; }
+  body.mobile-tools-drawer-open .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 135;
+    display: block;
+    background: rgba(33, 26, 20, 0.38);
+  }
+  .freshness-banner { margin-top: 6px; font-size: 0.74rem; }
+}

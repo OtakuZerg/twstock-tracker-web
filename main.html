@@ -2,16 +2,16 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'self' data:; media-src 'self' blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://mis.twse.com.tw; worker-src 'self'; manifest-src 'self'; font-src 'self' data:; media-src 'self' blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex,nofollow,noarchive" />
-  <title>台股操盤台 v20.0</title>
+  <title>台股操盤台 v21.0</title>
   <meta name="theme-color" content="#f4efe8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="台股追蹤" />
-  <meta name="application-version" content="v20.0" />
-  <meta name="application-release-date" content="2026-09-13" />
+  <meta name="application-version" content="v21.0" />
+  <meta name="application-release-date" content="2026-09-26" />
   <meta property="og:image" content="https://otakuzerg.github.io/twstock-tracker-web/assets/icons/app-cover.png" />
   <link rel="manifest" href="site.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/app-icon-192.png" />
@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="app_files/ui/trader_workspace.css" />
   <meta
     name="description"
-    content="台股主題式個股追蹤 Chrome extension。支援證交所與櫃買官方資料優先、官方日線 K 線、技術分析、本機快照、個股研究報告、估值、催化劑與風險矩陣。"
+    content="台股操盤台：開啟即進入速覽（盤中自動直連證交所 MIS 報價、大盤 / 期貨 / 美股、持股漲跌與今日事件），官方資料優先並標示來源、資料時間與試撮 / 非成交價；盤後由 GitHub Actions 官方快照補齊。"
   />
   <link rel="stylesheet" href="app_files/ui/app_shell.css" />
 </head>
@@ -33,9 +33,9 @@
         <!-- Brand -->
         <div class="sidebar-brand">
           <span class="sidebar-brand-title">台股追蹤</span>
-          <span class="sidebar-brand-ver">v20.0</span>
-          <span class="sidebar-brand-date" data-release-date="2026-09-13">2026-09-13</span>
-          <button id="mobileSidebarToggle" class="mobile-sidebar-toggle" type="button" aria-expanded="false" aria-controls="filterRow sidebarPoolManager holdingsManager">主題 / 股池</button>
+          <span class="sidebar-brand-ver">v21.0</span>
+          <span class="sidebar-brand-date" data-release-date="2026-09-26">2026-09-26</span>
+          <button id="mobileSidebarToggle" class="mobile-sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebarTools">☰ 主題 / 股池</button>
         </div>
 
         <section id="mobileDataIdentity" class="mobile-data-identity" aria-label="目前裝置資料狀態" aria-live="polite">
@@ -48,6 +48,13 @@
           <div class="mobile-data-metric"><span>報價覆蓋</span><strong>-</strong></div>
           <button id="mobileDeviceSnapshotBtn" class="mobile-data-device-btn" type="button">匯入快照 · 不上傳</button>
         </section>
+
+        <!-- v21：手機版工具抽屜；桌機與收合狀態為 display: contents，版面與 v20 相同 -->
+        <div id="sidebarTools" class="sidebar-tools">
+        <div class="sidebar-tools-head">
+          <strong>主題 / 股池 / 持股</strong>
+          <button type="button" class="ghost-btn sidebar-tools-close" data-sidebar-close>✕ 關閉</button>
+        </div>
 
         <!-- Mini stats -->
         <div class="sidebar-stats">
@@ -123,9 +130,11 @@
         <!-- Current holdings manager (rendered by JS) -->
         <div class="sb-label" style="margin-top:8px;">目前持股</div>
         <div id="holdingsManager"></div>
+        </div><!-- /sidebarTools -->
 
       </div>
     </aside>
+    <div class="sidebar-backdrop" data-sidebar-close aria-hidden="true"></div>
 
     <!-- ══════════ MAIN CONTENT (scrollable) ══════════ -->
     <main class="main-content">
@@ -151,6 +160,7 @@
       <div id="statusLine" class="status" style="margin-left:auto;font-size:0.7rem;color:var(--muted);line-height:1.3;max-width:260px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex-shrink:1;">尚未更新。</div>
     </div>
     <div id="topFuturesStrip" class="top-futures-strip"></div>
+    <div id="freshnessBanner" class="freshness-banner" role="status" aria-live="polite" hidden></div>
 
     <!-- v19：操盤首頁與既有 12 個研究入口全部直接可見；桌機／手機皆可橫向捲動，不隱藏功能。 -->
     <nav class="main-tab-nav" id="mainTabNav" aria-label="主功能分頁" title="按住 Cmd/Ctrl 顯示快捷鍵；Cmd/Ctrl+1 至 9 / 0 切換分頁">
@@ -391,9 +401,10 @@
         <div class="section-head">
           <div>
             <h2>資料健康中心</h2>
-            <p>集中查看資料覆蓋、背景佇列、來源成功時間、失敗分類與暫停重試狀態；需要時才展開維護與版本日誌。</p>
+            <p>最上方是盤中報價直連狀態（每次請求的 HTTP、位元組、耗時、解析筆數與錯誤）；下方集中查看資料覆蓋、背景佇列、來源成功時間、失敗分類與暫停重試狀態。</p>
           </div>
         </div>
+        <div id="liveSyncStatusPanel"></div>
         <div id="sourceReliabilityPanel"></div>
         <div id="sourceCatalogPanel"></div>
         <div id="performanceDiagnosticsPanel"></div>
@@ -412,7 +423,9 @@
             <table>
               <thead><tr><th>資料</th><th>來源</th></tr></thead>
               <tbody>
-                <tr><td>即時報價</td><td>TWSE MIS / TPEx（官方）→ Yahoo Finance fallback</td></tr>
+                <tr><td>盤中即時報價（v21）</td><td>平日 08:30–13:45 每 60 秒直連證交所 MIS（Tier 1）：Extension 經背景 service worker；Web 由瀏覽器直連（受 MIS CORS 政策影響，失敗時明示並改用 GitHub 延遲快照）</td></tr>
+                <tr><td>盤後官方資料（Web）</td><td>GitHub Actions 約每 15 分鐘排程；15:00 後抓 TWSE STOCK_DAY_ALL / TPEx 收盤、法人、資券、估值、MOPS 月營收，並與同日 MIS 最終收盤逐檔核對</td></tr>
+                <tr><td>即時報價（Extension 備援）</td><td>TWSE MIS / TPEx（官方）→ Yahoo Finance fallback → 官方收盤表 → 鉅亨網</td></tr>
                 <tr><td>日線 OHLCV</td><td>TWSE STOCK_DAY / TPEx 個股日成交 → Yahoo Finance fallback</td></tr>
                 <tr><td>官方估值 PE/PBR/殖利率</td><td>TWSE BWIBBU_d / TPEx pera_result.php</td></tr>
                 <tr><td>三大法人（日 / 7日）</td><td>TWSE T86 / TPEx insti dailyTrade / TPEx OpenAPI</td></tr>
@@ -437,6 +450,7 @@
     </main><!-- end .main-content -->
   </div><!-- end .layout -->
 
+  <script src="app_files/tw_market_core.js"></script>
   <script src="app_files/request_broker.js"></script>
   <script src="app_files/source_fallbacks.js"></script>
   <script src="app_files/source_adapters.js"></script>
@@ -463,5 +477,6 @@
   <script src="app_files/store/discovery_workspace_selectors.js"></script>
   <script src="app_files/ui/discovery_workspace_renderer.js"></script>
   <script src="app_files/main.js"></script>
+  <script src="app_files/live_sync.js"></script>
 </body>
 </html>

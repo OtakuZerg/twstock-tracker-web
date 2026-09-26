@@ -1,7 +1,11 @@
 (function initTwStockDecisionSafety(root) {
   "use strict";
 
-  const VERSION = "decision-safety-v1";
+  const VERSION = "decision-safety-v1.1";
+  // v21：報價層級分兩段——可推導研究（技術 / 籌碼）與可執行（入場 / 停損 / 目標 / R:R）。
+  // prev-close：今日已開盤但只有前一交易日收盤；trial：盤前試撮 / 收盤競價價格。兩者只允許研究，不允許執行。
+  const EXECUTION_QUOTE_LEVELS = Object.freeze(["fresh", "fallback"]);
+  const DERIVED_QUOTE_LEVELS = Object.freeze(["fresh", "fallback", "prev-close", "trial"]);
   const DEFAULT_MAX_AGE_DAYS = 10;
   const DEFAULT_MIN_EXECUTION_COVERAGE = 5;
   const CONFIDENCE_RANK = Object.freeze({
@@ -36,20 +40,23 @@
     const coverageTotal = Math.max(0, finiteNumber(coverage.total) ?? 0);
     const minExecutionCoverage = Math.max(1, finiteNumber(input.minExecutionCoverage) ?? DEFAULT_MIN_EXECUTION_COVERAGE);
     const quoteLevel = text(quote.freshnessLevel || quote.level).toLowerCase();
-    const quoteReady = quote.hasPrice === true && ["fresh", "fallback"].includes(quoteLevel);
+    const quoteReady = quote.hasPrice === true && EXECUTION_QUOTE_LEVELS.includes(quoteLevel);
+    const quoteDerivedReady = quote.hasPrice === true && DERIVED_QUOTE_LEVELS.includes(quoteLevel);
     const technicalReady = technical.ready === true && dailyReady(technical.ageDays, input.maxAgeDays);
     const conflict = input.sourceConflict === true || quote.sourceConflict === true || technical.sourceConflict === true;
     const reasons = [];
 
     if (!quote.hasPrice) reasons.push("缺少可核對報價");
+    else if (quoteLevel === "prev-close") reasons.push("今日已開盤但報價仍是前一交易日收盤（盤中價未更新）");
+    else if (quoteLevel === "trial") reasons.push("目前是試撮 / 收盤競價價格，不是成交價");
     else if (!quoteReady) reasons.push(quoteLevel === "stale" ? "報價已過期" : "報價日期不可核對");
     if (technical.ready !== true) reasons.push("日線不足");
     else if (!technicalReady) reasons.push("日線已過期");
     if (conflict) reasons.push("來源數值衝突待複核");
 
-    const allowDerived = quoteReady && technicalReady && !conflict;
-    const allowExecution = allowDerived && coverageReady >= minExecutionCoverage;
-    if (allowDerived && !allowExecution) {
+    const allowDerived = quoteDerivedReady && technicalReady && !conflict;
+    const allowExecution = allowDerived && quoteReady && coverageReady >= minExecutionCoverage;
+    if (allowDerived && quoteReady && !allowExecution) {
       reasons.push(`核心資料僅 ${coverageReady}/${coverageTotal || 6}`);
     }
 

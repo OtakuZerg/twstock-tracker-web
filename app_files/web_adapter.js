@@ -21,9 +21,11 @@
     "www.cmegroup.com", "www.cbc.gov.tw", "tide-tw.app"
   ]);
 
+  // v21（部署方式 B）：公開網站維持同來源快照政策；唯一例外是盤中報價直連證交所 MIS（見 directQuoteFetch）。
   const webRuntimeAudit = {
-    policy: "same-origin-snapshot-only",
-    blockedCrossOriginFetches: []
+    policy: "same-origin-snapshot + direct-mis-quotes",
+    blockedCrossOriginFetches: [],
+    allowedDirectFetches: []
   };
   window.__TWSTOCK_WEB_RUNTIME_AUDIT__ = webRuntimeAudit;
 
@@ -83,12 +85,13 @@
     throw new Error("只允許 HTTPS、同來源或瀏覽器 blob 下載");
   }
 
-  async function readLimitedResponseText(response, encoding = "") {
+  async function readLimitedResponseText(response, encoding = "", maxBytes = MAX_RESPONSE_BYTES) {
+    const limitLabel = maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / 1024 / 1024)} MB` : `${Math.round(maxBytes / 1024)} KB`;
     const announcedBytes = Number(response.headers.get("content-length") || 0);
-    if (announcedBytes > MAX_RESPONSE_BYTES) throw new Error("回應內容超過 8 MB 安全上限");
+    if (announcedBytes > maxBytes) throw new Error(`回應內容超過 ${limitLabel} 安全上限`);
     if (!response.body || typeof response.body.getReader !== "function") {
       const buffer = await response.arrayBuffer();
-      if (buffer.byteLength > MAX_RESPONSE_BYTES) throw new Error("回應內容超過 8 MB 安全上限");
+      if (buffer.byteLength > maxBytes) throw new Error(`回應內容超過 ${limitLabel} 安全上限`);
       return new TextDecoder(encoding || "utf-8").decode(buffer);
     }
     const reader = response.body.getReader();
@@ -99,14 +102,91 @@
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_RESPONSE_BYTES) {
+      if (bytes > maxBytes) {
         await reader.cancel("response too large");
-        throw new Error("回應內容超過 8 MB 安全上限");
+        throw new Error(`回應內容超過 ${limitLabel} 安全上限`);
       }
       text += decoder.decode(value, { stream: true });
     }
     return text + decoder.decode();
   }
+
+  // ── v21 盤中報價直連（唯一跨站例外）────────────────────────────────────────
+  // 只允許 https://mis.twse.com.tw/stock/api/getStockInfo.jsp 的固定參數 GET（TwMarketCore.directQuoteUrlAllowed），
+  // 不帶 cookie、不送 referrer、不加自訂標頭（避免 CORS preflight），回應上限 256 KB，請求間隔至少 1 秒。
+  // 瀏覽器若因 MIS 未開放 CORS 而拒絕，回傳 category "cors-or-network"，由 LiveSync 明示並退回 GitHub 延遲快照。
+  const DIRECT_QUOTE_MAX_BYTES = 256 * 1024;
+  const DIRECT_QUOTE_MIN_INTERVAL_MS = 1000;
+  let directQuoteLastAt = 0;
+
+  function recordAllowedDirectFetch(entry) {
+    webRuntimeAudit.allowedDirectFetches.push(entry);
+    if (webRuntimeAudit.allowedDirectFetches.length > WEB_RUNTIME_AUDIT_LIMIT) {
+      webRuntimeAudit.allowedDirectFetches.splice(0, webRuntimeAudit.allowedDirectFetches.length - WEB_RUNTIME_AUDIT_LIMIT);
+    }
+  }
+
+  async function directQuoteFetch(url, options = {}) {
+    const policy = window.TwMarketCore?.directQuoteUrlAllowed;
+    const check = typeof policy === "function" ? policy(String(url || "")) : { ok: false, reason: "core-missing" };
+    if (!check.ok) {
+      recordBlockedCrossOriginFetch(url, "GET", "direct-quote-denied");
+      return { ok: false, category: "unavailable", error: `直連網址未通過允許清單（${check.reason}）`, status: null, bytes: 0, durationMs: 0 };
+    }
+    const waitMs = directQuoteLastAt + DIRECT_QUOTE_MIN_INTERVAL_MS - Date.now();
+    if (waitMs > 0) await new Promise((resolve) => window.setTimeout(resolve, waitMs));
+    directQuoteLastAt = Date.now();
+    const timeoutMs = Math.min(Math.max(Number(options.timeoutMs) || 12000, 2000), 20000);
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+    const startedAt = Date.now();
+    const entry = {
+      at: new Date(startedAt).toISOString(),
+      host: check.host,
+      path: check.path,
+      channels: check.channels,
+      status: null,
+      bytes: 0,
+      durationMs: 0,
+      ok: false,
+      category: ""
+    };
+    try {
+      const response = await nativeFetch(String(url), {
+        method: "GET",
+        mode: "cors",
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        headers: { Accept: "application/json" },
+        signal: controller?.signal
+      });
+      entry.status = response.status;
+      const text = await readLimitedResponseText(response, "", DIRECT_QUOTE_MAX_BYTES);
+      entry.bytes = new Blob([text]).size;
+      if (!response.ok) {
+        entry.category = response.status === 403 || response.status === 429 ? "rate-limit" : "http";
+        return { ok: false, category: entry.category, error: `HTTP ${response.status}`, status: response.status, bytes: entry.bytes, durationMs: Date.now() - startedAt };
+      }
+      entry.ok = true;
+      return { ok: true, status: response.status, text, bytes: entry.bytes, durationMs: Date.now() - startedAt };
+    } catch (error) {
+      const aborted = error?.name === "AbortError";
+      entry.category = aborted ? "timeout" : /安全上限/.test(String(error?.message || "")) ? "schema" : "cors-or-network";
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const message = aborted
+        ? "直連逾時"
+        : entry.category === "schema" ? String(error?.message || error)
+          : offline ? "目前離線" : "瀏覽器拒絕跨站回應（CORS）或網路中斷";
+      return { ok: false, category: entry.category, error: message, status: entry.status, bytes: entry.bytes, durationMs: Date.now() - startedAt };
+    } finally {
+      if (timer) window.clearTimeout(timer);
+      entry.durationMs = Date.now() - startedAt;
+      recordAllowedDirectFetch(entry);
+    }
+  }
+  window.TwStockDirectQuoteFetch = directQuoteFetch;
 
   function openDb() {
     return new Promise((resolve, reject) => {

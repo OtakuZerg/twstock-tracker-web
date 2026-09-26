@@ -38,7 +38,7 @@
     const checks = [
       {
         key: "quote",
-        label: quote.freshnessLevel === "stale" && quote.freshnessLabel
+        label: ["stale", "prev-close", "trial"].includes(quote.freshnessLevel) && quote.freshnessLabel
           ? `${CORE_LABELS.quote}(${quote.freshnessLabel})`
           : CORE_LABELS.quote,
         ready: quote.hasPrice === true && ["fresh", "fallback"].includes(quote.freshnessLevel)

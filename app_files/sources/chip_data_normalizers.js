@@ -567,36 +567,16 @@
     return result;
   }
 
-  function parseCompactDay(value) {
-    const match = String(value || "").match(/^(\d{4})(\d{2})(\d{2})$/);
-    return match ? `${match[1]}-${match[2]}-${match[3]}` : "";
-  }
-
+  // v21：TAIFEX 欄位對應只在 TwMarketCore 實作一次（Extension、Web、GitHub Actions / Node 工具共用）
   function normalizeTaifexQuoteRow(row, product, marketType = "0") {
     adapters().definition("taifex");
-    if (!row || typeof row !== "object") return null;
-    const symbolId = String(row.SymbolID || "");
-    const expectedSuffix = marketType === "1" ? "-M" : "-F";
-    if (!symbolId.includes(expectedSuffix)) return null;
-    return {
-      symbolId,
-      name: String(row.DispCName || product?.label || "").trim(),
-      last: toNumber(row.CLastPrice),
-      change: toNumber(row.CDiff),
-      pct: toNumber(row.CDiffRate),
-      open: toNumber(row.COpenPrice),
-      high: toNumber(row.CHighPrice),
-      low: toNumber(row.CLowPrice),
-      ref: toNumber(row.CRefPrice),
-      volume: numberOrZero(row.CTotalVolume),
-      openInterest: toNumber(row.OpenInterest),
-      bid: toNumber(row.CBestBidPrice || row.CBidPrice1),
-      ask: toNumber(row.CBestAskPrice || row.CAskPrice1),
-      sourceDate: parseCompactDay(row.CDate),
-      sourceTime: String(row.CTime || "").replace(/^(\d{2})(\d{2})(\d{2})$/, "$1:$2:$3"),
-      session: marketType === "1" ? "盤後交易" : "一般交易",
-      source: marketType === "1" ? "TAIFEX 盤後交易即時行情 API" : "TAIFEX 即時行情 API"
-    };
+    const core = root.TwMarketCore;
+    if (!core?.normalizeTaifexQuoteRow) {
+      const error = new Error("TwMarketCore 尚未載入");
+      error.code = "SOURCE_ADAPTER_MISSING";
+      throw error;
+    }
+    return core.normalizeTaifexQuoteRow(row, product || {}, marketType);
   }
 
   const api = Object.freeze({

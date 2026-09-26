@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import "../app_files/tw_market_core.js";
 import "../app_files/source_adapters.js";
 import "../app_files/sources/market_data_normalizers.js";
 import "../app_files/sources/chip_data_normalizers.js";

@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "20.0";
+const APP_VERSION = "21.0";
 const STORAGE_KEY = "tsmcTerafabStockRadarV1";
 const LOCAL_STORAGE_BACKUP_MODE = "compact-preferences-v1";
 const DEVICE_SNAPSHOT_KIND = "twstock-device-snapshot";
@@ -290,8 +290,6 @@ const INSTITUTIONAL_FLOW_PERIODS = [
 ];
 const FUTURES_CACHE_TTL_MS = 60 * 60 * 1000;
 const DIVIDEND_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
-const QUOTE_FRESH_GRACE_MINUTES = 20;
-const QUOTE_STALE_GRACE_DAYS = 1;
 const FUTURES_PRODUCTS = [
   { key: "txf", commodityId: "TXF", label: "大台 TXF", shortLabel: "大台", retailProxy: false },
   { key: "mxf", commodityId: "MXF", label: "小台 MXF", shortLabel: "小台", retailProxy: true },
@@ -3707,6 +3705,7 @@ const state = {
   costBasis: {},
   alerts: {},
   alertLastState: {},
+  alertFiredLog: { dateKey: "", keys: [] }, // v21：價格提醒同一條件每日只通知一次（跨重新開啟）
   comparisonCodes: [],
   podcast: {
     generatedAt: null,
@@ -3789,8 +3788,6 @@ const state = {
   etfNavCache: {},     // code → { nav: number, date: string, fetchedAt: string }
   putCallRatio: null,
   earningsCalendar: {},
-  autoRefreshEnabled: false,
-  autoRefreshMinutes: 5,
   idleAutoUpdateEnabled: false,
   idleAutoUpdateUserOptIn: false,
   autoUpdateLog: null,
@@ -3956,25 +3953,6 @@ function normalizeSnapshotTrendWindow(value) {
     : SNAPSHOT_TREND_WINDOW_OPTIONS[0];
 }
 
-function firstNumeric(value) {
-  if (value === null || value === undefined) return null;
-  const parts = String(value).split("_");
-  for (const part of parts) {
-    const number = toNumber(part);
-    if (number !== null) return number;
-  }
-  return null;
-}
-
-function numericList(value, options = {}) {
-  if (value === null || value === undefined) return [];
-  const min = options.min ?? null;
-  return String(value)
-    .split("_")
-    .map(toNumber)
-    .filter((number) => number !== null && (min === null || number >= min));
-}
-
 function priceEquals(left, right, tolerance = 0.01) {
   const a = toNumber(left);
   const b = toNumber(right);
@@ -4106,16 +4084,6 @@ function dateKeyInTaipei(date = new Date()) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-function timeKeyInTaipei(date = new Date()) {
-  return new Intl.DateTimeFormat("zh-TW", {
-    timeZone: TAIPEI_TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false
-  }).format(date);
-}
-
 function previousWeekday(date) {
   const d = new Date(date);
   do {
@@ -4124,18 +4092,31 @@ function previousWeekday(date) {
   return d;
 }
 
-function expectedLatestTradingDateKey(now = new Date()) {
-  const taipeiHour = Number(new Intl.DateTimeFormat("en-US", {
-    timeZone: TAIPEI_TIME_ZONE,
-    hour: "numeric",
-    hour12: false
-  }).format(now));
+// v21：休市推定證據——只採用官方 MIS 加權指數（瀏覽器 / Extension 直連，或 GitHub Actions 快照中成功的 MIS 列）。
+function tradingDayEvidence() {
+  const live = globalThis.TwStockLiveSync?.tradingDayEvidence?.();
+  if (live) return live;
+  const taiwan = state.marketDashboardCache?.taiwan;
+  if (taiwan && /MIS/.test(String(taiwan.source || "")) && taiwan.fetchedAt) {
+    return { indexDateKey: String(taiwan.sourceDate || "").slice(0, 10), observedAt: taiwan.fetchedAt };
+  }
+  return null;
+}
+
+// v21：最新交易日改用 TwMarketCore——平日 09:00 起才算今日（開盤前最新交易日是前一個平日）；
+// 09:05 後若今日取得的 MIS 加權指數日期仍舊，推定今日休市並以指數日期為準。
+function expectedLatestTradingInfo(now = new Date()) {
+  const core = globalThis.TwMarketCore;
+  if (core?.expectedTradingDateKey) return core.expectedTradingDateKey(now, tradingDayEvidence());
   const key = dateKeyInTaipei(now);
   const local = new Date(`${key}T12:00:00+08:00`);
-  if (local.getDay() === 0 || local.getDay() === 6 || taipeiHour < 8) {
-    return dateKeyInTaipei(previousWeekday(local));
-  }
-  return key;
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: TAIPEI_TIME_ZONE, hour: "numeric", hour12: false }).format(now));
+  const weekend = local.getDay() === 0 || local.getDay() === 6;
+  return { dateKey: weekend || hour < 9 ? dateKeyInTaipei(previousWeekday(local)) : key, holiday: false, basis: "weekday-rule" };
+}
+
+function expectedLatestTradingDateKey(now = new Date()) {
+  return expectedLatestTradingInfo(now).dateKey;
 }
 
 function dateKeyDiffDays(a, b) {
@@ -4252,30 +4233,73 @@ function normalizeQuoteSourceDate(value) {
   return "";
 }
 
+// v21：以「交易日」計算落後（週末不算；09:00 前的最新交易日是前一個平日；推定休市時以最後交易日為準）。
+// level：
+//   fresh       最新交易日（盤中 3 分鐘內另帶 live=true）
+//   fallback    最新交易日但來自備援來源
+//   trial       盤前試撮 / 收盤集合競價擷取的價格（不是成交價）
+//   prev-close  今日已開盤，但報價仍是前一交易日收盤（盤中直連失敗或只有盤後快照）
+//   stale       落後 ≥ 1 個交易日且不屬於上述情況
+//   warn / missing  日期缺失 / 沒有報價
+// prev-close / trial 只允許研究類推導，執行類數值（入場 / 停損 / 目標 / R:R）由 decision safety 鎖定。
 function quoteFreshnessInfo(quote, now = new Date()) {
+  const expectedInfo = expectedLatestTradingInfo(now);
+  const expectedDate = expectedInfo.dateKey;
   if (!quote) {
-    return { level: "missing", label: "尚未更新", detail: "尚無報價，請按個股報價", expectedDate: expectedLatestTradingDateKey(now) };
+    return { level: "missing", label: "尚未更新", detail: "尚無報價，請按個股報價", expectedDate };
   }
-  const expectedDate = expectedLatestTradingDateKey(now);
   const sourceDate = normalizeQuoteSourceDate(quote.sourceDate);
-  const lagDays = sourceDate ? dateKeyDiffDays(sourceDate, expectedDate) : null;
   const fallback = quote.sourceKind === "fallback" || quote.fallbackUsed;
   if (!sourceDate) {
-    return { level: "warn", label: "報價日期缺失", detail: `${quote.source || "來源"} 未提供可核對日期`, expectedDate, sourceDate, lagDays, fallback };
+    return { level: "warn", label: "報價日期缺失", detail: `${quote.source || "來源"} 未提供可核對日期`, expectedDate, sourceDate, lagDays: null, fallback };
   }
-  if (lagDays !== null && lagDays > QUOTE_STALE_GRACE_DAYS) {
-    return { level: "stale", label: `落後 ${lagDays} 天`, detail: `${quote.source || "來源"} 日期 ${sourceDate}，預期至少 ${expectedDate}`, expectedDate, sourceDate, lagDays, fallback };
+  const core = globalThis.TwMarketCore;
+  const freshness = core?.quoteFreshness
+    ? core.quoteFreshness({ ...quote, sourceDate }, now, { tradingDateKey: expectedDate })
+    : { level: sourceDate >= expectedDate ? "today" : "stale", lagDays: sourceDate >= expectedDate ? 0 : null, label: "" };
+  const lagDays = freshness.lagDays;
+  const sourceName = quote.source || (quote.sourceKind === "fallback" ? "Yahoo" : "來源");
+  if (freshness.level === "prev-session") {
+    return {
+      level: "prev-close",
+      label: "前一交易日收盤",
+      detail: `${sourceName} 日期 ${sourceDate}；今日 ${expectedDate} 已開盤但尚無今日報價，執行類數值暫時鎖定`,
+      expectedDate, sourceDate, lagDays, fallback
+    };
+  }
+  if (freshness.level === "stale" || freshness.level === "old") {
+    return {
+      level: "stale",
+      label: lagDays ? `落後 ${lagDays} 個交易日` : "日期落後",
+      detail: `${sourceName} 日期 ${sourceDate}，預期至少 ${expectedDate}${expectedInfo.holiday ? "（今日推定休市）" : ""}`,
+      expectedDate, sourceDate, lagDays, fallback
+    };
+  }
+  if (quote.trial === true) {
+    return {
+      level: "trial",
+      label: `試撮 ${quote.sourceTime || sourceDate}`,
+      detail: "盤前試撮（08:30–09:00）或收盤集合競價（13:25–13:30）期間擷取，不是最終成交價；開盤 / 收盤後自動以成交價更新",
+      expectedDate, sourceDate, lagDays, fallback
+    };
   }
   if (fallback) {
-    const sourceName = quote.source || (quote.sourceKind === "fallback" ? "Yahoo" : "備援來源");
     return { level: "fallback", label: `${sourceName} ${sourceDate}`, detail: `官方 MIS 失敗時才使用；已保留實際來源日期供核對`, expectedDate, sourceDate, lagDays, fallback };
   }
-  return { level: "fresh", label: `最新 ${sourceDate}`, detail: `${quote.source || "官方"} ${quote.sourceTime || ""}`.trim(), expectedDate, sourceDate, lagDays, fallback };
+  const live = freshness.level === "live";
+  return {
+    level: "fresh",
+    live,
+    label: live ? `即時 ${String(quote.sourceTime || "").slice(0, 5)}` : `最新 ${sourceDate}`,
+    detail: `${quote.source || "官方"} ${quote.sourceTime || ""}`.trim(),
+    expectedDate, sourceDate, lagDays, fallback
+  };
 }
 
+// 資料狀態不是漲跌方向：用 good / warn / bad 狀態色，不借用紅漲綠跌的 up / down
 function quoteFreshnessChipHtml(quote) {
   const info = quoteFreshnessInfo(quote);
-  const cls = info.level === "fresh" ? "up" : info.level === "stale" || info.level === "missing" ? "down" : "flat";
+  const cls = info.level === "fresh" ? "good" : info.level === "stale" || info.level === "missing" ? "bad" : "warn";
   return `<span class="chip ${cls}" title="${escapeHtml(info.detail)}">${escapeHtml(info.label)}</span>`;
 }
 
@@ -6414,6 +6438,36 @@ function mergePublishedKlineRows(currentRows, incomingRows) {
   return compactKlineRows([...byDate.values()].sort((left, right) => String(left.date).localeCompare(String(right.date))));
 }
 
+// v21：收盤後官方收盤表（Tier 1 canonical）取代同日盤中直連 MIS 報價時逐檔核對：
+// 只有 MIS 已是 13:30:00 之後的最終收盤才比較；不一致時保留官方價並標「待複核」，同時保留 MIS 數值與時間供追溯。
+function isOfficialCloseQuote(quote) {
+  return quote?.priceBasis === "close"
+    || /STOCK_DAY_ALL|mainboard|官方收盤|收盤表|官方即時行情備援/i.test(String(quote?.source || ""));
+}
+
+function withOfficialCloseCheck(incoming, current, checkedAt = new Date().toISOString()) {
+  if (!incoming || !current || !isOfficialCloseQuote(incoming)) return incoming;
+  if (!/MIS/.test(String(current.source || "")) || isOfficialCloseQuote(current)) return incoming;
+  const sameDate = normalizeQuoteSourceDate(incoming.sourceDate || incoming.asOf) === normalizeQuoteSourceDate(current.sourceDate || current.asOf);
+  const misTime = String(current.sourceTime || "").padStart(8, "0");
+  if (!sameDate || misTime < "13:30:00") return incoming;
+  const officialClose = toNumber(incoming.price);
+  const misPrice = toNumber(current.price);
+  if (officialClose === null || misPrice === null) return incoming;
+  const matched = Math.abs(officialClose - misPrice) < 0.0001;
+  const closeCheck = {
+    status: matched ? "match" : "mismatch",
+    officialClose,
+    misPrice,
+    misTime: current.sourceTime || "",
+    source: incoming.source || "官方收盤表",
+    checkedAt
+  };
+  return matched
+    ? { ...incoming, closeCheck }
+    : { ...incoming, closeCheck, sourceConflict: true, confidence: "low", crossCheck: { tablePrice: officialClose, misPrice, asOf: incoming.asOf || incoming.sourceDate, sources: [incoming.source, current.source] } };
+}
+
 function applyPublishedAfterCloseSnapshot(snapshot) {
   if (!snapshot || snapshot.schemaVersion !== 2 || !snapshot.domains) return { applied: false, counts: {} };
   const catalog = globalThis.TwStockSourceCatalog;
@@ -6425,7 +6479,7 @@ function applyPublishedAfterCloseSnapshot(snapshot) {
     const incoming = catalog.normalizeProvenance(raw, { fetchedAt: snapshot.generatedAt });
     const current = state.quotes?.[code];
     if (!current || publishedRecordIsAtLeastAsNew(incoming, current)) {
-      state.quotes[code] = incoming;
+      state.quotes[code] = withOfficialCloseCheck(incoming, current, snapshot.generatedAt || undefined);
       counts.quotes += 1;
     }
   }
@@ -6517,12 +6571,27 @@ function applyPublishedAfterCloseSnapshot(snapshot) {
   return { applied: Object.values(counts).some(Boolean), counts };
 }
 
-async function loadPublishedMarketSnapshot() {
+// v21 載入加速：先讀小型 manifest（每次繞過快取），live_market.json 以 sha256 / generatedAt 當版本鍵；
+// 內容沒變就不重新下載（手機上約 5.7 MB），有變才以新網址下載並用 manifest 的 sha256 驗證完整性。
+let _publishedSnapshotAppliedKey = "";
+let _publishedSnapshotIntegrity = { status: "not-checked", key: "", checkedAt: null };
+
+function resetPublishedSnapshotAppliedKey() {
+  _publishedSnapshotAppliedKey = "";
+}
+
+async function sha256HexOfBytes(bytes) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle?.digest) return "";
+  const digest = await subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, "0")).join("");
+}
+
+async function loadPublishedMarketSnapshot(options = {}) {
   if (!isPublishedWebRuntime()) throw new Error("延遲快照僅供公開網站模式使用");
   const snapshotUrl = new URL(bundledAssetUrl("data/live_market.json"), window.location.href);
   if (snapshotUrl.origin !== window.location.origin) throw new Error("行情快照必須來自目前網站");
   snapshotUrl.searchParams.set("app", APP_VERSION);
-  snapshotUrl.searchParams.set("ts", String(Date.now()));
   let snapshotManifest = null;
   try {
     const manifestUrl = new URL(bundledAssetUrl("data/snapshot-manifest.json"), window.location.href);
@@ -6543,19 +6612,44 @@ async function loadPublishedMarketSnapshot() {
   } catch (_) {
     // 舊版 Pages artifact 尚未附 manifest 時，沿用 live_market.json 相容路徑。
   }
+  const marketPart = Array.isArray(snapshotManifest?.parts) ? snapshotManifest.parts.find((part) => part?.id === "market") : null;
+  const expectedSha = /^[0-9a-f]{64}$/.test(String(marketPart?.sha256 || "")) ? String(marketPart.sha256) : "";
+  const contentKey = expectedSha || String(marketPart?.generatedAt || snapshotManifest?.generatedAt || "").slice(0, 40);
+  if (contentKey && contentKey === _publishedSnapshotAppliedKey && options.force !== true) {
+    // manifest 顯示內容未變：沿用本機已合併的行情，不重新下載大檔
+    return normalizeMarketDashboardCache({ ...state.marketDashboardCache, snapshotManifest });
+  }
+  if (contentKey) snapshotUrl.searchParams.set("v", expectedSha ? expectedSha.slice(0, 16) : contentKey);
+  else snapshotUrl.searchParams.set("ts", String(Date.now()));
   const response = await fetch(snapshotUrl.href, {
     method: "GET",
-    cache: "no-store",
+    cache: contentKey ? "default" : "no-store",
     credentials: "same-origin",
     redirect: "error",
     headers: { Accept: "application/json" }
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const payload = await readLimitedJsonResponse(response, 8 * 1024 * 1024);
+  const maxBytes = 8 * 1024 * 1024;
+  const announcedBytes = Number(response.headers.get("content-length") || 0);
+  if (announcedBytes > maxBytes) throw new Error("行情快照超過 8 MB 安全上限");
+  const buffer = await response.arrayBuffer();
+  if (buffer.byteLength > maxBytes) throw new Error("行情快照超過 8 MB 安全上限");
+  let integrity = "not-provided";
+  if (expectedSha) {
+    // 產生器寫入 `${JSON.stringify(payload)}\n`；manifest 的 sha256 不含結尾換行
+    const bytes = new Uint8Array(buffer);
+    const body = bytes.length && bytes[bytes.length - 1] === 0x0a ? bytes.subarray(0, bytes.length - 1) : bytes;
+    const actualSha = await sha256HexOfBytes(body).catch(() => "");
+    integrity = !actualSha ? "unverified" : actualSha === expectedSha ? "match" : "mismatch";
+  }
+  const payload = JSON.parse(new TextDecoder("utf-8").decode(buffer));
   if (![1, 2].includes(payload?.schemaVersion) || !payload.marketDashboardCache || typeof payload.marketDashboardCache !== "object") {
     throw new Error("行情快照格式不相容");
   }
   if (payload.afterCloseSnapshot) applyPublishedAfterCloseSnapshot(payload.afterCloseSnapshot);
+  _publishedSnapshotIntegrity = { status: integrity, key: contentKey, checkedAt: new Date().toISOString() };
+  // sha256 不符（例如 manifest 與大檔部署時間差）時不記錄版本鍵，下一次重查會再下載
+  _publishedSnapshotAppliedKey = integrity === "mismatch" ? "" : contentKey;
   return normalizeMarketDashboardCache({
     ...payload.marketDashboardCache,
     delivery: payload.marketDashboardCache.delivery || payload.delivery,
@@ -7422,14 +7516,15 @@ function mergeKlines(existing, incoming) {
     .slice(-KLINE_RETENTION_BARS);
 }
 
-async function fetchOfficialKlines(stock) {
+// gapMs：每個月份請求之間的間隔；背景自動補日線用較長間隔，避免對證交所 burst 被封鎖
+async function fetchOfficialKlines(stock, monthCount = KLINE_HISTORY_MONTHS, gapMs = 60) {
   const rows = [];
-  for (const anchor of monthAnchors()) {
+  for (const anchor of monthAnchors(monthCount)) {
     const url = stock.suffix === "TWO" ? tpexTradingStockUrl(stock, anchor) : twseStockDayUrl(stock, anchor);
     const text = await fetchText(url, providerRequestOptions(stock.suffix === "TWO" ? "tpex" : "twse"));
     const parsed = stock.suffix === "TWO" ? parseTpexKlines(text, stock) : parseTwseKlines(text, stock);
     rows.push(...parsed);
-    await wait(60);
+    await wait(gapMs);
   }
   if (!rows.length) throw new Error("官方日線無資料");
   return {
@@ -7488,10 +7583,47 @@ function storeKlines(stock, result) {
   state.klineUpdatedAt = new Date().toISOString();
 }
 
+// 日線與今日報價之間若有斷層（例如快取停在數月前），不把今日報價接上去，
+// 否則均線 / RSI 會把數月空白當成連續交易日，產生錯誤技術訊號。
+const KLINE_INJECT_MAX_GAP_TRADING_DAYS = 3;
+const KLINE_INJECT_SOURCE = "MIS 盤中注入";
+
+function klineGapTradingDays(code, targetDateKey) {
+  const rows = Array.isArray(state.klines?.[code]) ? state.klines[code] : [];
+  const last = rows.length ? rows[rows.length - 1].date : "";
+  if (!last || !targetDateKey || !globalThis.TwMarketCore) return { last, gap: null };
+  return { last, gap: globalThis.TwMarketCore.weekdaysBetween(last, targetDateKey) };
+}
+
 function injectQuoteAsKline(stock, quote) {
   if (!quote || !quote.price || !quote.sourceDate || !stock) return;
+  if (quote.trial === true) return; // 試撮價不是成交價，不寫進日線
+  if (quote.priceBasis && !["trade", "close"].includes(quote.priceBasis)) return; // 委買 / 委賣 / 昨收不是成交價
   const existing = latestKlines(stock.code);
-  if (existing.find((r) => r.date === quote.sourceDate)) return; // already have today
+  // 歷史日線尚未從 IndexedDB 載回記憶體（或從未抓過）：不可用單日資料建立 / 覆蓋日線，
+  // 否則 storeKlines 會把 IndexedDB 裡的完整歷史寫成只剩今天一根。
+  if (!existing.length) return;
+  const sameDay = existing.find((r) => r.date === quote.sourceDate);
+  if (sameDay) {
+    // 只更新先前由盤中報價注入的當日 K 棒；官方日線或匯入資料維持原值
+    if (sameDay.source !== KLINE_INJECT_SOURCE) return;
+    const price = toNumber(quote.price);
+    const next = normalizeKline({
+      date: quote.sourceDate,
+      open: toNumber(sameDay.open) ?? quote.open ?? price,
+      high: Math.max(toNumber(sameDay.high) ?? price, toNumber(quote.high) ?? price, price),
+      low: Math.min(toNumber(sameDay.low) ?? price, toNumber(quote.low) ?? price, price),
+      close: price,
+      volume: quote.volume ?? sameDay.volume ?? 0,
+      source: KLINE_INJECT_SOURCE
+    });
+    if (next && (next.close !== sameDay.close || next.high !== sameDay.high || next.low !== sameDay.low || next.volume !== sameDay.volume)) {
+      storeKlines(stock, { rows: [next], source: KLINE_INJECT_SOURCE });
+    }
+    return;
+  }
+  const { gap } = klineGapTradingDays(stock.code, quote.sourceDate);
+  if (gap !== null && gap > KLINE_INJECT_MAX_GAP_TRADING_DAYS) return;
   const row = normalizeKline({
     date: quote.sourceDate,
     open:   quote.open   ?? quote.price,
@@ -7499,9 +7631,9 @@ function injectQuoteAsKline(stock, quote) {
     low:    quote.low    ?? quote.price,
     close:  quote.price,
     volume: quote.volume ?? 0,
-    source: "MIS 盤中注入"
+    source: KLINE_INJECT_SOURCE
   });
-  if (row) storeKlines(stock, { rows: [row], source: "MIS 盤中注入" });
+  if (row) storeKlines(stock, { rows: [row], source: KLINE_INJECT_SOURCE });
 }
 
 function latestKlines(code) {
@@ -13623,6 +13755,23 @@ function storeSnapshot(quote) {
   pruneSnapshots();
 }
 
+// 自動更新一次合併多檔報價：逐檔更新後只 prune 一次（storeSnapshot 每檔都會 prune 全部快照）
+function storeSnapshotsBatch(quotes) {
+  let changed = 0;
+  for (const quote of quotes || []) {
+    if (!quote || !quote.code) continue;
+    const key = quote.sourceDate || todayKey();
+    const rows = Array.isArray(state.snapshots[quote.code]) ? state.snapshots[quote.code] : [];
+    const filtered = rows.filter((row) => row.sourceDate !== key);
+    filtered.push({ ...quote });
+    filtered.sort((a, b) => snapshotMoment(b) - snapshotMoment(a));
+    state.snapshots[quote.code] = filtered.slice(0, 220);
+    changed += 1;
+  }
+  if (changed) pruneSnapshots();
+  return changed;
+}
+
 function latestSnapshot(code) {
   const rows = state.snapshots[code] || [];
   return rows.length ? rows[0] : null;
@@ -13890,6 +14039,17 @@ function summarizeThemeChipTrend(stocks) {
 
 function isRecordMap(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+const ALERT_FIRED_LOG_LIMIT = 300;
+
+function normalizeAlertFiredLog(value) {
+  const input = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(String(input.dateKey || "")) ? String(input.dateKey) : "";
+  const keys = Array.isArray(input.keys)
+    ? input.keys.map((key) => String(key || "").slice(0, 120)).filter(Boolean).slice(-ALERT_FIRED_LOG_LIMIT)
+    : [];
+  return { dateKey, keys };
 }
 
 function normalizeRecordMap(value) {
@@ -14454,6 +14614,17 @@ function normalizeMarketIndexSnapshot(value) {
     sourceDate: incoming.sourceDate || "",
     sourceTime: incoming.sourceTime || "",
     timeZone: incoming.timeZone || incoming.exchangeTimezoneName || "",
+    marketAt: typeof incoming.marketAt === "string" ? incoming.marketAt : "",
+    priceBasis: typeof incoming.priceBasis === "string" ? incoming.priceBasis : "",
+    trial: incoming.trial === true,
+    crossCheck: incoming.crossCheck && typeof incoming.crossCheck === "object" && !Array.isArray(incoming.crossCheck)
+      ? {
+          status: ["match", "mismatch", "unavailable"].includes(incoming.crossCheck.status) ? incoming.crossCheck.status : "unavailable",
+          diffPct: toNumber(incoming.crossCheck.diffPct),
+          source: String(incoming.crossCheck.source || "").slice(0, 80),
+          otherValue: toNumber(incoming.crossCheck.otherValue)
+        }
+      : null,
     fetchedAt: incoming.fetchedAt || null,
     source: incoming.source || "",
     sourceTier: incoming.sourceTier || "",
@@ -15209,6 +15380,7 @@ function normalizeStateAfterLoad() {
     ? state.optionOI
     : null;
   state.alertLastState = normalizeRecordMap(state.alertLastState);
+  state.alertFiredLog = normalizeAlertFiredLog(state.alertFiredLog);
   state.comparisonCodes = Array.isArray(state.comparisonCodes)
     ? state.comparisonCodes.filter((c) => typeof c === "string" && c.trim()).slice(0, 3)
     : [];
@@ -15263,8 +15435,8 @@ function normalizeStateAfterLoad() {
   state.tradingRadarMode = normalizeTradingRadarMode(state.tradingRadarMode);
   state.screenerSort = state.screenerSort || "radar";
   state.activeTab = normalizeTabTarget(state.activeTab);
-  state.autoRefreshEnabled = state.autoRefreshEnabled === true;
-  state.autoRefreshMinutes = [5, 10, 15].includes(Number(state.autoRefreshMinutes)) ? Number(state.autoRefreshMinutes) : 5;
+  delete state.autoRefreshEnabled; // v21：輕量定時由 LiveSync（盤中自動直連報價）取代
+  delete state.autoRefreshMinutes;
   state.idleAutoUpdateUserOptIn = state.idleAutoUpdateUserOptIn === true;
   state.idleAutoUpdateEnabled = state.idleAutoUpdateUserOptIn && state.idleAutoUpdateEnabled === true;
   state.autoUpdateLog = normalizeAutoUpdateLog(state.autoUpdateLog);
@@ -16667,6 +16839,7 @@ function buildStatePayload() {
     etfNavCache: state.etfNavCache,
     alerts: state.alerts,
     alertLastState: state.alertLastState,
+    alertFiredLog: state.alertFiredLog,
     comparisonCodes: state.comparisonCodes,
     putCallRatio: state.putCallRatio,
     earningsCalendar: state.earningsCalendar,
@@ -16703,8 +16876,6 @@ function buildStatePayload() {
     virtualWindows: state.virtualWindows,
     analystWinRate: state.analystWinRate,
     analystWinRateCalibration: state.analystWinRateCalibration,
-    autoRefreshEnabled: state.autoRefreshEnabled,
-    autoRefreshMinutes: state.autoRefreshMinutes,
     idleAutoUpdateEnabled: state.idleAutoUpdateEnabled,
     idleAutoUpdateUserOptIn: state.idleAutoUpdateUserOptIn,
     autoUpdateLog: state.autoUpdateLog,
@@ -16737,6 +16908,7 @@ function buildLocalStorageBackup(payload) {
     storageMode: LOCAL_STORAGE_BACKUP_MODE,
     costBasis: payload.costBasis || {},
     alerts: payload.alerts || {},
+    alertFiredLog: normalizeAlertFiredLog(payload.alertFiredLog),
     holdings: Array.isArray(payload.holdings) ? payload.holdings : [],
     holdingsPresetVersion: payload.holdingsPresetVersion || "",
     userStocks: payload.userStocks || {},
@@ -16751,8 +16923,6 @@ function buildLocalStorageBackup(payload) {
     virtualWindows: payload.virtualWindows || {},
     analystWinRate: payload.analystWinRate || null,
     analystWinRateCalibration: payload.analystWinRateCalibration || null,
-    autoRefreshEnabled: payload.autoRefreshEnabled === true,
-    autoRefreshMinutes: [5, 10, 15].includes(Number(payload.autoRefreshMinutes)) ? Number(payload.autoRefreshMinutes) : 5,
     idleAutoUpdateEnabled: payload.idleAutoUpdateUserOptIn === true && payload.idleAutoUpdateEnabled === true,
     idleAutoUpdateUserOptIn: payload.idleAutoUpdateUserOptIn === true,
     autoUpdateLog: normalizeAutoUpdateLog(payload.autoUpdateLog),
@@ -19310,20 +19480,20 @@ function checkPriceAlerts(code, price) {
   const name = stock ? stock.name : code;
   // 價格目標警示
   if (alert.targetHigh && Number.isFinite(alert.targetHigh) && price >= alert.targetHigh) {
-    triggerAlert(`${name} ${code} 觸及目標價 ${formatNumber(alert.targetHigh)}，現價 ${formatNumber(price)}`, "target");
+    triggerAlert(`${name} ${code} 觸及目標價 ${formatNumber(alert.targetHigh)}，現價 ${formatNumber(price)}`, "target", `${code}:targetHigh:${alert.targetHigh}`);
   }
   if (alert.stopLoss && Number.isFinite(alert.stopLoss) && price <= alert.stopLoss) {
-    triggerAlert(`${name} ${code} 觸及停損 ${formatNumber(alert.stopLoss)}，現價 ${formatNumber(price)}`, "stop");
+    triggerAlert(`${name} ${code} 觸及停損 ${formatNumber(alert.stopLoss)}，現價 ${formatNumber(price)}`, "stop", `${code}:stopLoss:${alert.stopLoss}`);
   }
   // RSI 警示
   if (alert.rsiHigh || alert.rsiLow) {
     const tech = (() => { try { return calculateTechnical(code); } catch(_) { return null; } })();
     if (tech && tech.ready && tech.rsi14 !== null) {
       if (alert.rsiHigh && Number.isFinite(alert.rsiHigh) && tech.rsi14 >= alert.rsiHigh) {
-        triggerAlert(`${name} ${code} RSI14 過熱 ${formatNumber(tech.rsi14, 1)} ≥ ${alert.rsiHigh}`, "target");
+        triggerAlert(`${name} ${code} RSI14 過熱 ${formatNumber(tech.rsi14, 1)} ≥ ${alert.rsiHigh}`, "target", `${code}:rsiHigh:${alert.rsiHigh}`);
       }
       if (alert.rsiLow && Number.isFinite(alert.rsiLow) && tech.rsi14 <= alert.rsiLow) {
-        triggerAlert(`${name} ${code} RSI14 超賣 ${formatNumber(tech.rsi14, 1)} ≤ ${alert.rsiLow}`, "stop");
+        triggerAlert(`${name} ${code} RSI14 超賣 ${formatNumber(tech.rsi14, 1)} ≤ ${alert.rsiLow}`, "stop", `${code}:rsiLow:${alert.rsiLow}`);
       }
     }
   }
@@ -19331,7 +19501,7 @@ function checkPriceAlerts(code, price) {
   if (alert.etfPremiumMax && Number.isFinite(alert.etfPremiumMax) && isEtfCode(code)) {
     const pd = etfPremiumDiscountInfo(code);
     if (pd && Math.abs(pd.pct) >= alert.etfPremiumMax) {
-      triggerAlert(`${name} ${code} ETF ${pd.label}（閾值 ±${alert.etfPremiumMax}%）`, pd.pct > 0 ? "target" : "stop");
+      triggerAlert(`${name} ${code} ETF ${pd.label}（閾值 ±${alert.etfPremiumMax}%）`, pd.pct > 0 ? "target" : "stop", `${code}:etfPremium:${alert.etfPremiumMax}`);
     }
   }
   // v7.7：MA 突破 / 跌破警示（站上/跌破 MA20 或 MA60 時觸發；用 alertLastState 偵測跨越事件）
@@ -19367,7 +19537,21 @@ function checkPriceAlerts(code, price) {
   }
 }
 
-function triggerAlert(message, kind) {
+// dedupeKey：同一條件同一天只通知一次（盤中每分鐘自動更新，不去重會連續跳通知）；
+// 記錄存在 state.alertFiredLog，重新開啟 App 後同一天也不重複。MA 突破另由 alertLastState 偵測跨越事件。
+function alertAlreadyFiredToday(dedupeKey) {
+  if (!dedupeKey) return false;
+  const today = dateKeyInTaipei();
+  const log = normalizeAlertFiredLog(state.alertFiredLog);
+  const keys = log.dateKey === today ? log.keys : [];
+  if (keys.includes(dedupeKey)) return true;
+  state.alertFiredLog = { dateKey: today, keys: [...keys, dedupeKey].slice(-ALERT_FIRED_LOG_LIMIT) };
+  persistStateSilently("提醒去重");
+  return false;
+}
+
+function triggerAlert(message, kind, dedupeKey = "") {
+  if (alertAlreadyFiredToday(dedupeKey)) return;
   if (typeof Notification !== "undefined" && Notification.permission === "granted") {
     new Notification("台股追蹤提醒", { body: message, icon: "" });
   }
@@ -21421,30 +21605,14 @@ function isTaiwanMarketOpen(now = new Date()) {
   return totalMinutes >= 9 * 60 && totalMinutes < 13 * 60 + 30;
 }
 
-// US 市場時段：以 UTC 時間判斷（EDT = UTC-4，EST = UTC-5）
-// 盤中 9:30–16:00 ET = 13:30–20:00 UTC (EDT) / 14:30–21:00 UTC (EST)
-// 台灣時間盤中：21:30–04:00 (夏令) / 22:30–05:00 (冬令)
+// US 市場時段：以紐約時間判斷，Intl 自動處理夏令 / 冬令時間
+// （v21 修正：舊版以月份推算 EDT / EST，3 月第二個週日後與 11 月第一個週日前會差一小時）
 function isUsMarketOpen(now = new Date()) {
-  const utcDay = now.getUTCDay();
-  const utcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
-  // Apr–Oct: EDT (UTC-4); Nov–Mar: EST (UTC-5)
-  const month = now.getUTCMonth() + 1;
-  const etOffset = (month >= 4 && month <= 10) ? 240 : 300; // minutes behind UTC
-  let etMin = utcMin - etOffset;
-  let etDay = utcDay;
-  if (etMin < 0) { etMin += 1440; etDay = (etDay - 1 + 7) % 7; }
-  if (etDay === 0 || etDay === 6) return false;
-  return etMin >= 9 * 60 + 30 && etMin < 16 * 60;
+  return globalThis.TwMarketCore?.usSession(now).phase === "open";
 }
 
 function isUsMarketPreMarket(now = new Date()) {
-  const month = now.getUTCMonth() + 1;
-  const etOffset = (month >= 4 && month <= 10) ? 240 : 300;
-  let etMin = now.getUTCHours() * 60 + now.getUTCMinutes() - etOffset;
-  let etDay = now.getUTCDay();
-  if (etMin < 0) { etMin += 1440; etDay = (etDay - 1 + 7) % 7; }
-  if (etDay === 0 || etDay === 6) return false;
-  return etMin >= 4 * 60 && etMin < 9 * 60 + 30;
+  return globalThis.TwMarketCore?.usSession(now).phase === "pre";
 }
 
 function usMarketStatusLabel(now = new Date()) {
@@ -21962,55 +22130,9 @@ function requestStopAutoUpdate(reason = "使用者停止") {
   }
 }
 
-function autoRefreshBlockedByFullUpdate() {
-  return _idleAutoUpdateRunning || _idleAutoUpdateTimer !== null || state.busy;
-}
-
-let _autoRefreshTimer = null;
-let _autoRefreshNextAt = null;
 let _idleAutoUpdateTimer = null;
 let _idleAutoUpdateRunning = false;
 let _idleAutoUpdateCancelled = false;
-
-function startAutoRefresh() {
-  stopAutoRefresh();
-  if (!state.autoRefreshEnabled) return;
-  if (isPublishedWebRuntime()) {
-    setStatus("公開網站由 GitHub Actions 約每 15 分鐘產生快照，不啟動 extension 輕量定時抓取。", "warn");
-    renderHero();
-    return;
-  }
-  const ms = (state.autoRefreshMinutes || 5) * 60 * 1000;
-  _autoRefreshNextAt = Date.now() + ms;
-  _autoRefreshTimer = setInterval(async () => {
-    if (!state.autoRefreshEnabled) { stopAutoRefresh(); return; }
-    if (autoRefreshBlockedByFullUpdate()) {
-      _autoRefreshNextAt = Date.now() + ms;
-      renderHero();
-      return;
-    }
-    const now = new Date();
-    if (isTaiwanMarketOpen(now)) {
-      await updateAllStocks().catch(() => {});
-    }
-    // 美股開盤期間自動更新大盤總覽（美股指數 + 夜盤），完成後重新渲染若在大盤頁
-    if (isUsMarketOpen(now) || isUsMarketPreMarket(now)) {
-      updateMarketDashboard(true).then(() => {
-        if (state.activeTab === "market") renderMarketDashboardTab();
-        // 若在技術線圖頁且選股有 MIS 報價，也順帶更新價格 hero
-        if (state.activeTab === "chart") renderTechnicalChart();
-      }).catch(() => {});
-    }
-    _autoRefreshNextAt = Date.now() + ms;
-    renderHero();
-  }, ms);
-  renderHero();
-}
-
-function stopAutoRefresh() {
-  if (_autoRefreshTimer !== null) { clearInterval(_autoRefreshTimer); _autoRefreshTimer = null; }
-  _autoRefreshNextAt = null;
-}
 
 function stopIdleAutoUpdateTimer() {
   if (_idleAutoUpdateTimer !== null) {
@@ -22292,27 +22414,6 @@ function bindAfterCloseSyncRuntime() {
   });
 }
 
-function toggleAutoRefresh() {
-  if (isPublishedWebRuntime()) {
-    quickUpdateQuotes().catch((error) => {
-      setStatus(`網站快照讀取失敗：${error?.message || String(error)}`, "error");
-    });
-    return;
-  }
-  state.autoRefreshEnabled = !state.autoRefreshEnabled;
-  persistStateSilently("輕量定時更新");
-  if (state.autoRefreshEnabled) startAutoRefresh();
-  else stopAutoRefresh();
-  renderHero();
-}
-
-function setAutoRefreshInterval(minutes) {
-  state.autoRefreshMinutes = minutes;
-  persistStateSilently("更新間隔");
-  if (state.autoRefreshEnabled) startAutoRefresh();
-  renderHero();
-}
-
 function renderHero() {
   $("heroTotal").textContent = WATCHLIST.length;
   $("heroUpdated").textContent = Object.keys(state.quotes).length;
@@ -22341,9 +22442,10 @@ function renderHero() {
     mktEl.innerHTML = html;
   }
   if (arEl) {
-    arEl.innerHTML = isPublishedWebRuntime()
-      ? `<span class="chip flat" title="公開網站只讀 GitHub Actions 同來源延遲快照">Web 延遲快照｜不自動跨站</span>`
-      : `<span class="chip flat" title="開頁只讀本機快取；收盤後按一次同步">收盤後研究｜開頁不自動抓取</span>`;
+    const liveChip = globalThis.TwStockLiveSync?.heroChipHtml?.();
+    arEl.innerHTML = liveChip || (isPublishedWebRuntime()
+      ? `<span class="chip flat" title="公開網站讀取 GitHub Actions 同來源延遲快照">Web 延遲快照</span>`
+      : `<span class="chip flat" title="開頁先讀本機快取；收盤後按一次同步">收盤後研究</span>`);
   }
   renderMobileDataIdentity();
   renderAfterCloseScheduleStatus();
@@ -39185,6 +39287,10 @@ async function updateMarketDashboard(silent = false) {
     if (webRuntime) {
       try {
         state.marketDashboardCache = await loadPublishedMarketSnapshot();
+        // v21：瀏覽器直連 MIS 的加權指數若比 GitHub 延遲快照新，保留較新的官方即時值
+        if (globalThis.TwStockLiveSync?.overlayMarketDashboard) {
+          state.marketDashboardCache = globalThis.TwStockLiveSync.overlayMarketDashboard(state.marketDashboardCache);
+        }
         _publishedSnapshotLastCheckedAt = Date.now();
         _publishedMarketSnapshotLoadedThisSession = true;
         persistStateSilently("GitHub 大盤延遲快照");
@@ -39249,6 +39355,10 @@ async function updateMarketDashboard(silent = false) {
       global,
       errors
     });
+    // v21：盤中直連 MIS（Tier 1）加權指數較新時優先採用，避免來源來回切換
+    if (globalThis.TwStockLiveSync?.overlayMarketDashboard) {
+      state.marketDashboardCache = globalThis.TwStockLiveSync.overlayMarketDashboard(state.marketDashboardCache);
+    }
     persistStateSilently("大盤總覽");
     if (!silent && state.activeTab === "market" && !_marketCrashRiskBatchUpdating) renderMarketDashboardTab();
     const taiwanOk = state.marketDashboardCache.taiwan?.value !== null && state.marketDashboardCache.taiwan?.value !== undefined;
@@ -44437,7 +44547,14 @@ function renderTraderDesk() {
       note: isPublishedWebRuntime() && domain ? `研究股池覆蓋 · ${domain.source || "來源待補"}${domain.fallbackUsed ? " · 含備援／缺口" : ""}` : current?.source || current?.sourceLabel || "尚未取得可核對來源" };
   });
 
+  let quickLook = null;
+  try {
+    quickLook = globalThis.TwStockLiveSync?.buildQuickLookModel?.() || null;
+  } catch (error) {
+    console.warn("quick look model skipped", error);
+  }
   container.innerHTML = traderWorkspaceRenderer().render({
+    quickLook,
     sessionBrief: {
       date: dateKeyInTaipei(),
       market: marketUsable ? `加權 ${formatPct(market.pct)}` : "市場資料待核對",
@@ -44602,6 +44719,7 @@ function renderActiveTab(tab = state.activeTab || "market") {
     } else if (active === "macro") {
       renderSection("總體經濟", renderMacroTab, "macroContent");
     } else if (active === "help") {
+      if (globalThis.TwStockLiveSync?.renderStatusPanel) renderSection("即時報價同步", globalThis.TwStockLiveSync.renderStatusPanel, "liveSyncStatusPanel");
       renderSection("資料可靠度", renderSourceReliabilityPanel, "sourceReliabilityPanel");
       renderSection("來源目錄", renderSourceCatalogPanel, "sourceCatalogPanel");
       renderSection("效能診斷", renderPerformanceDiagnosticsPanel, "performanceDiagnosticsPanel");
@@ -45254,6 +45372,7 @@ async function importDeviceSnapshotFile(file) {
   }
   const result = await applyDeviceSnapshotBundle(bundle, { fileName: file.name });
   if (result.applied) {
+    resetPublishedSnapshotAppliedKey();
     setStatus(`已匯入裝置資料：持股 ${result.holdingsCount}、報價 ${result.quoteCount}、日線 ${result.klineCount}；只保存在目前瀏覽器本機。`, "good");
   }
   return result;
@@ -45305,8 +45424,10 @@ function setMobileSidebarTools(open) {
   if (!sidebar || !button) return;
   const expanded = Boolean(open);
   sidebar.classList.toggle("mobile-tools-open", expanded);
+  // v21：手機版工具改為覆蓋式抽屜（遮罩、Esc、關閉鈕或點遮罩收起），不再插入版面把速覽往下推
+  document.body.classList.toggle("mobile-tools-drawer-open", expanded && isCompactMobileLayout());
   button.setAttribute("aria-expanded", expanded ? "true" : "false");
-  button.textContent = expanded ? "收起工具" : "主題 / 股池";
+  button.textContent = expanded ? "✕ 收起" : "☰ 主題 / 股池";
 }
 
 function compactMobileSidebarAfterNavigation(options = {}) {
@@ -45393,6 +45514,23 @@ function bindEvents() {
   $("mobileSidebarToggle")?.addEventListener("click", () => {
     const sidebar = document.querySelector(".sidebar");
     setMobileSidebarTools(!sidebar?.classList.contains("mobile-tools-open"));
+  });
+  document.body.addEventListener("click", (event) => {
+    if (event.target.closest("[data-sidebar-close]")) {
+      setMobileSidebarTools(false);
+      return;
+    }
+    if (!document.body.classList.contains("mobile-tools-drawer-open")) return;
+    // 在抽屜裡切換主題或點搜尋結果後自動收起，讓使用者直接看到內容
+    if (event.target.closest("#filterRow .filter-btn, #searchDropdown [data-search-jump]")) {
+      window.setTimeout(() => setMobileSidebarTools(false), 60);
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && document.body.classList.contains("mobile-tools-drawer-open")) setMobileSidebarTools(false);
+  });
+  window.matchMedia?.("(max-width: 900px)")?.addEventListener?.("change", (event) => {
+    if (!event.matches) document.body.classList.remove("mobile-tools-drawer-open");
   });
 
   const openDeviceSnapshotPicker = () => $("deviceSnapshotImportInput")?.click();
@@ -46696,8 +46834,7 @@ async function init() {
     await saveState();
     _cacheLoadInfo.seedMessage = `已套用私人持股遷移 ${holdingsMigration.fromCount} → ${holdingsMigration.toCount} 檔`;
   }
-  // v17.9 收盤後研究模式：舊版曾開啟的盤中定時 / 開頁完整更新不再自動恢復。
-  state.autoRefreshEnabled = false;
+  // v17.9 收盤後研究模式：開頁完整更新不再自動恢復。v21 盤中報價改由 LiveSync 自動直連（見 live_sync.js）。
   state.idleAutoUpdateEnabled = false;
   state.idleAutoUpdateUserOptIn = false;
   startResearchDataLayerLoad("startup-deferred");
@@ -46709,8 +46846,14 @@ async function init() {
   requestNotificationPermission();
   bindAfterCloseSyncRuntime();
   bindPublishedSnapshotRefresh();
+  // v21：每次開啟都先進「作戰首頁」——第一屏是速覽（盤中狀態、大盤 / 期貨 / 美股、持股漲跌與今日事件）
+  state.activeTab = "market";
   _startupRenderedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
   render({ immediate: true });
+  if (typeof window !== "undefined") {
+    window.__twstockReady = true;
+    window.dispatchEvent(new CustomEvent("twstock:ready"));
+  }
   // v19 作戰首頁第一屏需要日線／籌碼；先顯示核心快取，再非阻塞載入 technical shard 並重畫。
   ensureBundledStateDomainForTab(state.activeTab || "market");
   setStatus(isPublishedWebRuntime()
@@ -46721,7 +46864,6 @@ async function init() {
 
   // 更新模式按鈕（委派）；v17.9 不再於開頁自動排入網路更新。
   document.body.addEventListener("click", (e) => {
-    if (e.target.closest("#arToggleBtn")) { toggleAutoRefresh(); return; }
     if (e.target.closest("#idleAutoUpdateToggleBtn")) { toggleIdleAutoUpdate(); return; }
     const autoUpdateAction = e.target.closest("[data-auto-update-action]");
     if (autoUpdateAction) {
@@ -46735,8 +46877,6 @@ async function init() {
         return;
       }
     }
-    const minEl = e.target.closest("[data-ar-mins]");
-    if (minEl) { setAutoRefreshInterval(Number(minEl.dataset.arMins)); return; }
   });
 
   // 全市場法人按鈕

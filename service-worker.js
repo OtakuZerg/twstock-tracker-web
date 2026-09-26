@@ -1,10 +1,18 @@
 "use strict";
 
+// 台股追蹤網頁版 service worker（v21）
+// - 程式碼、樣式與頁面：network-first + 伺服器重新驗證（cache: "no-cache"，GitHub Pages 以 ETag 回 304），
+//   新版第一次開啟就生效；網路 3.5 秒內沒回應或離線時才用快取，並在背景更新快取供下次使用。
+//   （v20 以 stale-while-revalidate 讀程式碼，手機每次開啟都先跑上一版，新版要開兩次才生效。）
+// - 內建 state 分片：stale-while-revalidate（版本綁定、體積大，先顯示再背景更新）。
+// - 市場快照 data/live_market.json、snapshot-manifest 與跨站請求完全不經過 service worker 快取，避免舊報價被當成最新。
 const CACHE_PREFIX = "twstock-pages";
-const CACHE_VERSION = "v20.0-pwa-1";
+const CACHE_VERSION = "v21.0-pwa-1";
 const CACHE_NAME = `${CACHE_PREFIX}-${CACHE_VERSION}`;
-const REQUIRED_SHELL_PATHS = [
+const CODE_NETWORK_TIMEOUT_MS = 3500;
+const CODE_SHELL_PATHS = [
   "main.html?mode=web",
+  "app_files/tw_market_core.js",
   "app_files/request_broker.js",
   "app_files/source_fallbacks.js",
   "app_files/source_adapters.js",
@@ -34,10 +42,14 @@ const REQUIRED_SHELL_PATHS = [
   "app_files/ui/app_shell.css",
   "app_files/perf_worker.js",
   "app_files/main.js",
+  "app_files/live_sync.js"
+];
+const DATA_SHELL_PATHS = [
   "data/state_seed_manifest.json",
   "data/state_bootstrap.json",
   "data/state_equity_core.json"
 ];
+const REQUIRED_SHELL_PATHS = [...CODE_SHELL_PATHS, ...DATA_SHELL_PATHS];
 const OPTIONAL_WARM_CACHE_PATHS = [
   "./",
   "index.html",
@@ -70,10 +82,19 @@ const CACHEABLE_URLS = new Set([
   ...OPTIONAL_WARM_CACHE_PATHS,
   ...ON_DEMAND_CACHE_PATHS
 ].map(scopedUrl));
+const CODE_URLS = new Set([...CODE_SHELL_PATHS, "index.html", "web.html", "app_files/changelog.html"].map(scopedUrl));
 
 function mayCache(request) {
   try {
     return CACHEABLE_URLS.has(new URL(request.url).href);
+  } catch (_) {
+    return false;
+  }
+}
+
+function isCodeRequest(request) {
+  try {
+    return CODE_URLS.has(new URL(request.url).href);
   } catch (_) {
     return false;
   }
@@ -110,17 +131,38 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function networkFirst(request) {
+// 程式碼 / 頁面：先向伺服器重新驗證；逾時或離線才用快取（背景仍把新版寫入快取）
+async function networkFirstWithTimeout(event, timeoutMs = CODE_NETWORK_TIMEOUT_MS) {
+  const request = event.request;
   const cache = await caches.open(CACHE_NAME);
   const cacheAllowed = mayCache(request);
-  try {
-    const response = await fetch(request);
+  const network = fetch(request.url, {
+    method: "GET",
+    cache: "no-cache",
+    credentials: "same-origin",
+    redirect: "follow"
+  }).then(async (response) => {
     if (cacheAllowed && isSafeCacheResponse(response)) await cache.put(request, response.clone());
     return response;
-  } catch (_) {
-    return (cacheAllowed ? await cache.match(request) : null)
-      || (await cache.match(scopedUrl("main.html?mode=web")))
-      || Response.error();
+  });
+  event.waitUntil(network.then(() => undefined, () => undefined));
+  const cached = cacheAllowed ? await cache.match(request) : null;
+  if (!cached) {
+    try {
+      return await network;
+    } catch (_) {
+      return (await cache.match(scopedUrl("main.html?mode=web"))) || Response.error();
+    }
+  }
+  let timer = null;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  try {
+    const winner = await Promise.race([network.catch(() => null), timeout]);
+    return winner && winner.ok ? winner : cached;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -172,8 +214,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (request.mode === "navigate") {
-    event.respondWith(networkFirst(request));
+  if (request.mode === "navigate" || isCodeRequest(request)) {
+    event.respondWith(networkFirstWithTimeout(event));
     return;
   }
   if (!mayCache(request)) return;

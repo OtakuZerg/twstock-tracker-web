@@ -1,9 +1,14 @@
 (function initTwStockTraderWorkspaceRenderer(root) {
   "use strict";
 
-  const VERSION = "trader-workspace-renderer-v1.1";
+  const VERSION = "trader-workspace-renderer-v1.2";
   const TONES = new Set(["up", "down", "flat"]);
   const READINESS = new Set(["good", "warn", "bad"]);
+  // 速覽用的非市場方向狀態色（AGENTS.md：狀態不借用紅漲綠跌的 up / down）
+  const CHIP_TONES = new Set(["up", "down", "flat", "warn", "good", "old", "ex"]);
+  const STATUS_TONES = new Set(["live", "busy", "error", "idle"]);
+  const RISK_TONES = new Set(["danger", "warn", "flat"]);
+  const EVENT_TONES = new Set(["warn", "flat"]);
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -22,6 +27,112 @@
   function safeReadiness(value) {
     const status = String(value || "");
     return READINESS.has(status) ? status : "bad";
+  }
+
+  function pick(set, value, fallback) {
+    const text = String(value || "");
+    return set.has(text) ? text : fallback;
+  }
+
+  // ── v21 速覽（Quick look）：盤中狀態、市場脈動、持股漲跌與提示、今日事件、風險雷達、自選股強弱 ──
+  function renderQuickLookStatus(status = {}) {
+    const tone = pick(STATUS_TONES, status.tone, "idle");
+    return `<div class="quicklook-status" data-status="${tone}" role="status" aria-live="polite">
+      <span class="quicklook-dot" aria-hidden="true"></span>
+      <span class="quicklook-status-text"><strong>${escapeHtml(status.sessionLabel)}</strong> · ${escapeHtml(status.modeLabel)} · ${escapeHtml(status.lastText)} · ${escapeHtml(status.scheduleText)}${status.snapshotText ? ` · ${escapeHtml(status.snapshotText)}` : ""}</span>
+      <span class="quicklook-status-actions">
+        <button type="button" class="primary-btn" data-live-refresh="quicklook">立即更新</button>
+        ${status.canToggleDirect === true ? `<button type="button" class="ghost-btn" data-live-direct-toggle="${status.directEnabled === true ? "off" : "on"}">${status.directEnabled === true ? "關閉盤中直連" : "開啟盤中直連"}</button>` : ""}
+      </span>
+      ${status.errorText ? `<p class="quicklook-warn">${escapeHtml(status.errorText)}</p>` : ""}
+    </div>`;
+  }
+
+  function renderQuickLookChip(chip = {}) {
+    return `<span class="quicklook-chip" data-tone="${pick(CHIP_TONES, chip.tone, "flat")}" title="${escapeHtml(chip.title)}">${escapeHtml(chip.label)}</span>`;
+  }
+
+  function renderQuickLookTile(tile = {}) {
+    const tone = safeTone(tile.tone);
+    return `<article class="quicklook-tile${tile.stale === true ? " is-stale" : ""}${tile.missing === true ? " is-missing" : ""}" data-quicklook-tile="${escapeHtml(tile.key)}" title="${escapeHtml(tile.title)}">
+      <span class="quicklook-tile-label">${escapeHtml(tile.label)}${tile.badge ? ` ${renderQuickLookChip(tile.badge)}` : ""}</span>
+      <strong class="${tone}">${escapeHtml(tile.valueText)}</strong>
+      ${tile.missing === true ? "" : `<span class="quicklook-tile-change ${tone}">${escapeHtml(tile.changeText)}（${escapeHtml(tile.pctText)}）</span>`}
+      <small>${escapeHtml(tile.metaText)}</small>
+    </article>`;
+  }
+
+  function renderQuickLookHoldings(holdings = {}) {
+    const rows = Array.isArray(holdings.rows) ? holdings.rows : [];
+    if (!rows.length) return `<p class="quicklook-muted">${escapeHtml(holdings.emptyText || "尚未設定持股")}</p>`;
+    const summary = holdings.summary || {};
+    return `<div class="quicklook-summary">
+        <span class="up">上漲 ${escapeHtml(summary.up ?? 0)}</span><span class="down">下跌 ${escapeHtml(summary.down ?? 0)}</span><span>平盤 ${escapeHtml(summary.flat ?? 0)}</span>
+        ${summary.avgText ? `<span class="${safeTone(summary.avgTone)}">平均 ${escapeHtml(summary.avgText)}</span>` : ""}
+        <span class="quicklook-muted">${escapeHtml(summary.freshText)}</span>
+      </div>
+      <div class="quicklook-table-wrap"><table class="quicklook-table">
+        <thead><tr><th scope="col">持股</th><th scope="col">價格</th><th scope="col">漲跌</th><th scope="col">提示</th></tr></thead>
+        <tbody>${rows.map((row) => `<tr class="quicklook-row${row.stale === true ? " is-stale" : ""}" data-quicklook-code="${escapeHtml(row.code)}" tabindex="0">
+          <td class="quicklook-name"><strong>${escapeHtml(row.code)}</strong> <span>${escapeHtml(row.name)}</span></td>
+          <td class="quicklook-num ${safeTone(row.tone)}">${escapeHtml(row.priceText)}</td>
+          <td class="quicklook-num ${safeTone(row.tone)}">${escapeHtml(row.pctText)}</td>
+          <td class="quicklook-chip-cell"><div class="quicklook-chips">${(Array.isArray(row.chips) ? row.chips : []).map(renderQuickLookChip).join("")}</div></td>
+        </tr>`).join("")}</tbody>
+      </table></div>`;
+  }
+
+  function renderQuickLookEvents(events = {}) {
+    const items = Array.isArray(events.items) ? events.items : [];
+    const list = items.length
+      ? `<ul class="quicklook-events">${items.map((item) => `<li data-tone="${pick(EVENT_TONES, item.tone, "flat")}"><span>${escapeHtml(item.text)}</span>${item.source ? `<small>${escapeHtml(item.source)}</small>` : ""}</li>`).join("")}</ul>`
+      : `<p class="quicklook-muted">${escapeHtml(events.emptyText)}</p>`;
+    return `${list}${events.note ? `<p class="quicklook-muted">${escapeHtml(events.note)}</p>` : ""}`;
+  }
+
+  function renderQuickLookRisk(risk = {}) {
+    const tone = pick(RISK_TONES, risk.tone, "flat");
+    return `<div class="quicklook-risk" data-tone="${tone}">
+      <strong>${escapeHtml(risk.label)}${risk.scoreText ? ` ${escapeHtml(risk.scoreText)}` : ""}</strong>
+      <span>${escapeHtml(risk.headline)}</span>
+      <small>${escapeHtml([risk.coverageText, risk.freshnessText].filter(Boolean).join(" · "))}</small>
+      <button type="button" class="ghost-btn" data-tab-target="macro">看雷達細節</button>
+    </div>`;
+  }
+
+  function renderQuickLookMovers(movers = {}) {
+    const up = Array.isArray(movers.up) ? movers.up : [];
+    const down = Array.isArray(movers.down) ? movers.down : [];
+    if (!up.length && !down.length) return `<p class="quicklook-muted">${escapeHtml(movers.emptyText)}</p>`;
+    const list = (rows) => rows.map((row) => `<li data-quicklook-code="${escapeHtml(row.code)}"><span>${escapeHtml(row.code)} ${escapeHtml(row.name)}</span><strong class="${safeTone(row.tone)}">${escapeHtml(row.pctText)}</strong></li>`).join("");
+    return `<div class="quicklook-movers">
+        <div><h4 class="up">強勢 5</h4><ol>${list(up)}</ol></div>
+        <div><h4 class="down">弱勢 5</h4><ol>${list(down)}</ol></div>
+      </div>
+      <p class="quicklook-muted">${escapeHtml(movers.note)}</p>`;
+  }
+
+  function renderQuickLook(model) {
+    if (!model || typeof model !== "object") return "";
+    const tiles = Array.isArray(model.tiles) ? model.tiles : [];
+    const holdingCount = Array.isArray(model.holdings?.rows) ? model.holdings.rows.length : 0;
+    return `<section class="trader-quicklook" data-trader-quicklook aria-label="速覽">
+      ${renderQuickLookStatus(model.status)}
+      <div class="quicklook-block">
+        <h3>市場脈動</h3>
+        <div class="quicklook-tiles">${tiles.map(renderQuickLookTile).join("")}</div>
+        ${model.basisText ? `<p class="quicklook-muted">${escapeHtml(model.basisText)}</p>` : ""}
+      </div>
+      <div class="quicklook-grid">
+        <div class="quicklook-block quicklook-holdings"><h3>持股漲跌（${escapeHtml(holdingCount)} 檔）</h3>${renderQuickLookHoldings(model.holdings)}</div>
+        <div class="quicklook-side">
+          <div class="quicklook-block"><h3>今日事件</h3>${renderQuickLookEvents(model.events)}</div>
+          <div class="quicklook-block"><h3>市場風險雷達</h3>${renderQuickLookRisk(model.risk)}</div>
+        </div>
+      </div>
+      <details class="quicklook-block quicklook-movers-block"${model.movers?.open === true ? " open" : ""}><summary>自選股強弱（今日前後 5 名）</summary>${renderQuickLookMovers(model.movers)}</details>
+      ${model.disclaimer ? `<p class="quicklook-disclaimer">${escapeHtml(model.disclaimer)}</p>` : ""}
+    </section>`;
   }
 
   function renderStockOptions(options) {
@@ -87,6 +198,7 @@
     return `
     <section class="panel trader-desk" data-trader-desk data-stock-code="${escapeHtml(stock.code)}">
       ${renderSessionBrief(model.sessionBrief)}
+      ${renderQuickLook(model.quickLook)}
       ${renderHoldingQuickSwitch(model.holdingRows, model.holdingSummary)}
       <div class="trader-desk-head">
         <div>
@@ -156,6 +268,7 @@
     renderStockOptions,
     renderHoldingQuickSwitch,
     renderSessionBrief,
+    renderQuickLook,
     renderReviewQueue,
     render
   });

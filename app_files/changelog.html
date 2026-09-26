@@ -1,4 +1,16 @@
 <div class="cl-entry major">
+  <div class="cl-ver"><strong>v21.0</strong><span>2026-09-26</span><span class="cl-badge major">Live Quotes &amp; Quick Look</span></div>
+  <ul class="cl-list">
+    <li>盤中自動報價：平日 08:30–13:45 每 60 秒直連證交所 MIS（Tier 1）；Web 由瀏覽器直連，失敗時明示並退回 GitHub Actions 延遲快照，連續失敗會退避並顯示下次重試時間。</li>
+    <li>報價解析集中到共用行情核心：試撮、委買／委賣、昨收標示為非成交價；以交易日計算落後，盤中仍是前一交易日收盤時鎖定執行類數值。</li>
+    <li>正確性修正：日線斷層超過 3 個交易日、試撮價與空歷史不寫入日線；官方收盤缺漲跌不再顯示 0%；收盤後官方收盤與 MIS 最終價逐檔核對。</li>
+    <li>作戰首頁新增速覽（手機排第一段）：盤中狀態、市場脈動、持股漲跌、今日事件、風險雷達與自選股強弱；手機主題／股池改為覆蓋式抽屜。</li>
+    <li>載入加速：程式碼改 network-first 重新驗證，新版首次開啟即生效；GitHub 快照先讀 manifest，內容未變不重新下載，有變以 sha256 驗證。</li>
+    <li>價格提醒同一條件每日只通知一次；美股時段改以紐約時區計算。內容為研究整理與風險提示，不是買賣建議。</li>
+  </ul>
+</div>
+
+<div class="cl-entry major">
   <div class="cl-ver"><strong>v20.0</strong><span>2026-09-13</span><span class="cl-badge major">Trader Desk &amp; Mobile Data</span></div>
   <ul class="cl-list">
     <li>共用操盤工作台：市場背景、追蹤缺口、個股計畫與六域資料狀態；保留全部 13 個研究分頁。</li>

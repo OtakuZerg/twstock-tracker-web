@@ -1,7 +1,20 @@
 (function initTwStockMarketDataNormalizers(root) {
   "use strict";
 
-  const VERSION = "market-data-normalizers-v1";
+  const VERSION = "market-data-normalizers-v2";
+
+  // v21：報價列的欄位對應只在 app_files/tw_market_core.js 實作一次（Extension、Web、GitHub Actions 快照共用）；
+  // 這一層保留 source adapter 的 schema / 零筆 / JSON 驗證，再委派 TwMarketCore 產生帶 provenance 的報價。
+  function marketCore() {
+    const value = root.TwMarketCore;
+    if (!value?.parseMisRow || !value?.parseYahooChartQuote || !value?.parseOfficialDailyQuoteRow) {
+      const error = new Error("TwMarketCore 尚未載入");
+      error.code = "SOURCE_ADAPTER_MISSING";
+      throw error;
+    }
+    return value;
+  }
+
   const TAIPEI_TIME_ZONE = "Asia/Taipei";
 
   function adapters() {
@@ -20,24 +33,6 @@
     if (!text || text === "-" || text.toLowerCase() === "null") return null;
     const number = Number(text);
     return Number.isFinite(number) ? number : null;
-  }
-
-  function firstNumeric(value) {
-    if (value === null || value === undefined) return null;
-    for (const part of String(value).split("_")) {
-      const number = toNumber(part);
-      if (number !== null) return number;
-    }
-    return null;
-  }
-
-  function numericList(value, options = {}) {
-    if (value === null || value === undefined) return [];
-    const min = options.min ?? null;
-    return String(value)
-      .split("_")
-      .map(toNumber)
-      .filter((number) => number !== null && (min === null || number >= min));
   }
 
   function officialTextValue(value) {
@@ -64,15 +59,6 @@
     return `${year}-${String(match[2]).padStart(2, "0")}-${String(match[3]).padStart(2, "0")}`;
   }
 
-  function parseRocCompactDate(value) {
-    const digits = String(value || "").replace(/\D/g, "");
-    if (!digits) return "";
-    if (digits.length === 8 && Number(digits.slice(0, 4)) >= 1900) return parseCompactDay(digits);
-    if (digits.length === 7) return `${Number(digits.slice(0, 3)) + 1911}-${digits.slice(3, 5)}-${digits.slice(5, 7)}`;
-    if (digits.length === 6) return `${Number(digits.slice(0, 2)) + 1911}-${digits.slice(2, 4)}-${digits.slice(4, 6)}`;
-    return String(value || "").trim();
-  }
-
   function dateKeyInTaipei(date = new Date()) {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone: TAIPEI_TIME_ZONE,
@@ -86,16 +72,6 @@
     return `${parts.year}-${parts.month}-${parts.day}`;
   }
 
-  function timeKeyInTaipei(date = new Date()) {
-    return new Intl.DateTimeFormat("zh-TW", {
-      timeZone: TAIPEI_TIME_ZONE,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false
-    }).format(date);
-  }
-
   function parsePayload(key, text, label) {
     const sourceAdapters = adapters();
     const source = sourceAdapters.definition(key);
@@ -106,65 +82,19 @@
     return adapters().validateRows(payload, options);
   }
 
-  function misOrderBookFields(row) {
-    const bidPrices = numericList(row?.b, { min: 0.0001 });
-    const askPrices = numericList(row?.a, { min: 0.0001 });
-    const bidVols = numericList(row?.g, { min: 0.0001 });
-    const askVols = numericList(row?.f, { min: 0.0001 });
-    const totalBid = bidVols.reduce((sum, value) => sum + value, 0);
-    const totalAsk = askVols.reduce((sum, value) => sum + value, 0);
-    return {
-      bidPrices,
-      askPrices,
-      bidVols,
-      askVols,
-      bestBid: bidPrices[0] ?? null,
-      bestAsk: askPrices[0] ?? null,
-      bestBidVol: bidVols[0] ?? null,
-      bestAskVol: askVols[0] ?? null,
-      totalBid,
-      totalAsk,
-      bidAskRatio: (totalBid + totalAsk) > 0 ? totalBid / (totalBid + totalAsk) : null,
-      limitUpPrice: firstNumeric(row?.u),
-      limitDownPrice: firstNumeric(row?.w)
-    };
-  }
-
   function normalizeTwseMisRow(row, stock, options = {}) {
-    const price = firstNumeric(row?.z) ?? firstNumeric(row?.a) ?? firstNumeric(row?.b) ?? toNumber(row?.y);
-    const previousClose = toNumber(row?.y);
-    if (price === null || previousClose === null) {
+    const capturedAt = options.capturedAt || new Date().toISOString();
+    const fallbackDate = options.fallbackDate || dateKeyInTaipei(options.now ? new Date(options.now) : new Date(capturedAt));
+    const quote = marketCore().parseMisRow(row, stock || {}, capturedAt, { fallbackDate });
+    if (!quote) {
       const error = new Error("TWSE MIS 報價缺價格或昨收");
       error.code = "SOURCE_SCHEMA_DRIFT";
       throw error;
     }
-    const change = +(price - previousClose).toFixed(2);
-    const pct = previousClose ? +(change / previousClose * 100).toFixed(2) : null;
-    const rowDate = row?.d && String(row.d).length === 8
-      ? `${String(row.d).slice(0, 4)}-${String(row.d).slice(4, 6)}-${String(row.d).slice(6, 8)}`
-      : "";
-    const date = rowDate || options.fallbackDate || dateKeyInTaipei(options.now ? new Date(options.now) : new Date());
     return {
+      ...quote,
       code: String(stock?.code || row?.c || "").trim(),
-      name: row?.n || stock?.name || "",
-      price,
-      change,
-      pct,
-      previousClose,
-      open: firstNumeric(row?.o),
-      high: firstNumeric(row?.h),
-      low: firstNumeric(row?.l),
-      volume: toNumber(row?.v),
-      averagePrice: firstNumeric(row?.p),
-      turnover: toNumber(row?.m),
-      ...misOrderBookFields(row),
-      source: "證交所 MIS",
-      sourceKind: "official",
-      sourceDate: date,
-      sourceTime: row?.t || "",
-      fallbackUsed: false,
-      marketTime: row?.t ? `${date} ${row.t}` : date,
-      capturedAt: options.capturedAt || new Date().toISOString()
+      name: row?.n || stock?.name || ""
     };
   }
 
@@ -193,44 +123,14 @@
   function parseYahooQuote(text, stock, options = {}) {
     const payload = parsePayload("yahoo", text, "Yahoo Finance quote");
     const results = validatePayloadRows(payload, { paths: ["chart.result"], requiredFields: ["meta"], label: "Yahoo Finance quote" });
-    const result = results[0];
-    const meta = result.meta;
-    const price = toNumber(meta.regularMarketPrice);
-    const previousClose = toNumber(meta.chartPreviousClose) ?? toNumber(meta.previousClose);
-    if (price === null || previousClose === null) {
+    const meta = results[0].meta;
+    if (toNumber(meta.regularMarketPrice) === null || (toNumber(meta.chartPreviousClose) ?? toNumber(meta.previousClose)) === null) {
       const error = new Error("Yahoo 報價缺價格或昨收");
       error.code = "SOURCE_SCHEMA_DRIFT";
       throw error;
     }
-    const change = +(price - previousClose).toFixed(2);
-    const pct = previousClose ? +(change / previousClose * 100).toFixed(2) : null;
-    const marketTimestamp = toNumber(meta.regularMarketTime) || toNumber(result.timestamp?.at?.(-1));
-    const marketDate = marketTimestamp ? new Date(marketTimestamp * 1000) : null;
-    const validMarketDate = marketDate && !Number.isNaN(marketDate.getTime()) ? marketDate : null;
-    const fallbackNow = options.now ? new Date(options.now) : new Date();
-    return {
-      code: stock?.code || "",
-      name: stock?.name || "",
-      price,
-      change,
-      pct,
-      previousClose,
-      open: toNumber(meta.regularMarketOpen),
-      high: toNumber(meta.regularMarketDayHigh),
-      low: toNumber(meta.regularMarketDayLow),
-      volume: toNumber(meta.regularMarketVolume),
-      averagePrice: null,
-      turnover: null,
-      navPrice: toNumber(meta.navPrice),
-      source: "Yahoo Finance fallback",
-      sourceKind: "fallback",
-      fallbackUsed: true,
-      sourceDate: dateKeyInTaipei(validMarketDate || fallbackNow),
-      sourceTime: validMarketDate ? timeKeyInTaipei(validMarketDate) : "",
-      marketTime: validMarketDate ? validMarketDate.toISOString() : "",
-      exchangeTimezoneName: meta.exchangeTimezoneName || meta.timezone || "",
-      capturedAt: options.capturedAt || new Date().toISOString()
-    };
+    const capturedAt = options.capturedAt || (options.now ? new Date(options.now).toISOString() : new Date().toISOString());
+    return marketCore().parseYahooChartQuote(text, { code: stock?.code || "", name: stock?.name || "" }, capturedAt);
   }
 
   function parseOfficialDailyQuoteRows(text, market) {
@@ -241,38 +141,10 @@
     });
   }
 
+  // v21：缺漲跌欄時漲跌 / 昨收 / 漲跌幅都維持 null（由 TwMarketCore 實作），不再把收盤價當昨收
   function parseOfficialDailyQuoteRow(row, stock, market, options = {}) {
     if (!row || !stock) return null;
-    const isTpex = String(market || "").toUpperCase() === "TPEX";
-    const price = toNumber(isTpex ? row.Close : row.ClosingPrice);
-    if (price === null) return null;
-    const change = toNumber(row.Change);
-    const previousClose = change !== null ? +(price - change).toFixed(2) : price;
-    const pct = previousClose && change !== null ? +(change / previousClose * 100).toFixed(2) : null;
-    const code = String(isTpex ? row.SecuritiesCompanyCode : row.Code || stock.code).trim();
-    const name = String(isTpex ? row.CompanyName : row.Name || stock.name).trim();
-    const sourceDate = parseRocCompactDate(row.Date);
-    return {
-      code: stock.code || code,
-      name: name || stock.name,
-      price,
-      change,
-      pct,
-      previousClose,
-      open: toNumber(isTpex ? row.Open : row.OpeningPrice),
-      high: toNumber(isTpex ? row.High : row.HighestPrice),
-      low: toNumber(isTpex ? row.Low : row.LowestPrice),
-      volume: toNumber(isTpex ? row.TradingShares : row.TradeVolume),
-      averagePrice: null,
-      turnover: toNumber(isTpex ? row.TransactionAmount : row.TradeValue),
-      source: isTpex ? "TPEx 官方即時行情備援" : "TWSE 官方收盤表備援",
-      sourceKind: "official",
-      sourceDate,
-      sourceTime: "",
-      fallbackUsed: true,
-      marketTime: sourceDate,
-      capturedAt: options.capturedAt || new Date().toISOString()
-    };
+    return marketCore().parseOfficialDailyQuoteRow(row, stock, market, options.capturedAt || new Date().toISOString());
   }
 
   function normalizeKline(row) {

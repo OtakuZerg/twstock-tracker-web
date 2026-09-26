@@ -711,3 +711,167 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ══════════════════════════════════════════════════
+   v21 速覽（Quick look）：作戰首頁第一段；市場方向用 up / down（紅漲綠跌），資料狀態用 data-tone / data-status
+══════════════════════════════════════════════════ */
+.trader-quicklook {
+  display: grid;
+  gap: 12px;
+  padding: 14px 18px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-strong);
+}
+.quicklook-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-soft);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.quicklook-status-text { flex: 1 1 260px; min-width: 0; }
+.quicklook-status-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.quicklook-status-actions button { min-height: 34px; padding: 5px 12px; font-size: 0.78rem; }
+.quicklook-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: var(--muted); }
+.quicklook-status[data-status="live"] .quicklook-dot { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.quicklook-status[data-status="busy"] .quicklook-dot { background: var(--warn); animation: quicklookPulse 1s ease-in-out infinite; }
+.quicklook-status[data-status="error"] .quicklook-dot { background: var(--warn); }
+@keyframes quicklookPulse { 50% { opacity: 0.35; } }
+.quicklook-warn {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  color: #7a4608;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.quicklook-block { min-width: 0; }
+.quicklook-block h3 { margin: 0 0 8px; font-size: 0.92rem; }
+.quicklook-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.quicklook-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-soft);
+}
+.quicklook-tile-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted); font-size: 0.72rem; font-weight: 800; }
+.quicklook-tile strong { font-size: 1.12rem; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.quicklook-tile-change { font-size: 0.76rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.quicklook-tile small { color: var(--muted); font-size: 0.66rem; }
+.quicklook-tile.is-stale,
+.quicklook-row.is-stale { opacity: 0.62; }
+.quicklook-tile.is-missing strong { color: var(--muted); }
+.quicklook-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.quicklook-side { display: grid; gap: 12px; min-width: 0; }
+.quicklook-summary { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 6px; font-size: 0.8rem; font-weight: 800; }
+.quicklook-muted { margin: 4px 0 0; color: var(--muted); font-size: 0.74rem; font-weight: 600; line-height: 1.5; }
+.quicklook-table-wrap { overflow-x: auto; }
+.quicklook-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 0.82rem; } /* 覆寫全域 table min-width: 860px，手機不需橫向捲動 */
+.quicklook-table th { padding: 4px 6px; border-bottom: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 0.7rem; letter-spacing: 0; text-transform: none; text-align: left; }
+.quicklook-table th:nth-child(2),
+.quicklook-table th:nth-child(3) { text-align: right; }
+.quicklook-table td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.quicklook-row { cursor: pointer; }
+.quicklook-row:hover,
+.quicklook-row:focus-visible { background: var(--accent-soft); outline: none; }
+.quicklook-name { white-space: nowrap; }
+.quicklook-name span { color: var(--muted); font-size: 0.76rem; }
+.quicklook-num { text-align: right; white-space: nowrap; font-weight: 800; font-variant-numeric: tabular-nums; }
+.quicklook-chip-cell { width: 36%; }
+.quicklook-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.quicklook-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.quicklook-chip[data-tone="up"] { color: var(--bad); background: var(--bad-soft); }
+.quicklook-chip[data-tone="down"] { color: var(--good); background: var(--good-soft); }
+.quicklook-chip[data-tone="warn"] { color: var(--warn); background: var(--warn-soft); }
+.quicklook-chip[data-tone="good"] { color: var(--accent); background: var(--accent-soft); }
+.quicklook-chip[data-tone="old"] { color: var(--muted); background: var(--surface-muted); }
+.quicklook-chip[data-tone="ex"] { color: #8d2940; background: #f8e8ed; }
+.quicklook-events { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.quicklook-events li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.quicklook-events li[data-tone="warn"] { background: var(--warn-soft); border-color: rgba(181, 106, 13, 0.3); }
+.quicklook-events small { color: var(--muted); font-size: 0.68rem; font-weight: 600; }
+.quicklook-risk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 0.8rem; }
+.quicklook-risk strong { font-size: 1rem; }
+.quicklook-risk[data-tone="danger"] strong { color: var(--bad); }
+.quicklook-risk[data-tone="warn"] strong { color: var(--warn); }
+.quicklook-risk small { flex-basis: 100%; color: var(--muted); font-size: 0.7rem; }
+.quicklook-risk button { min-height: 32px; padding: 4px 10px; font-size: 0.74rem; }
+.quicklook-movers-block summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; font-size: 0.86rem; font-weight: 800; }
+.quicklook-movers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.quicklook-movers h4 { margin: 0 0 4px; font-size: 0.8rem; }
+.quicklook-movers ol { margin: 0; padding-left: 18px; font-size: 0.8rem; }
+.quicklook-movers li { padding: 3px 0; cursor: pointer; }
+.quicklook-movers li span { margin-right: 6px; }
+.quicklook-disclaimer { margin: 0; color: var(--muted); font-size: 0.7rem; line-height: 1.5; }
+
+@media (max-width: 1100px) {
+  .quicklook-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .quicklook-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 900px) {
+  /* 手機：速覽排在工作台第一段（桌機維持標題在前），標題區改緊湊，第一屏就看得到盤中狀態、市場脈動與持股 */
+  .trader-desk { display: flex; flex-direction: column; }
+  .trader-desk > .trader-quicklook { order: -1; }
+  .trader-session-brief { padding: 12px 14px 10px; }
+  .trader-session-title h2 { margin: 2px 0 8px; font-size: 1.05rem; }
+  .trader-session-grid {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .trader-session-grid::-webkit-scrollbar { display: none; }
+  .trader-session-grid article { flex: 0 0 min(64vw, 240px); }
+  .trader-session-grid strong { font-size: 0.86rem; margin: 3px 0; }
+  .trader-workflow-links { flex-wrap: nowrap; overflow-x: auto; margin-top: 8px; scrollbar-width: none; }
+  .trader-workflow-links::-webkit-scrollbar { display: none; }
+  .trader-workflow-links button { flex: 0 0 auto; min-height: 36px; }
+  .trader-quicklook { padding: 10px 12px 12px; gap: 10px; }
+  .quicklook-status { font-size: 0.74rem; padding: 8px 10px; }
+  /* 觸控目標至少 44px（與持股快切 chip 相同），手指點「立即更新」不會誤觸旁邊按鈕 */
+  .quicklook-status-actions button { min-height: 44px; padding: 8px 14px; }
+  .quicklook-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .quicklook-tile { padding: 7px 8px; }
+  .quicklook-tile strong { font-size: 0.98rem; }
+  .quicklook-table { font-size: 0.78rem; }
+  .quicklook-chip-cell { width: 34%; }
+}
+
+@media (max-width: 420px) {
+  .quicklook-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quicklook-movers { grid-template-columns: 1fr; }
+  .quicklook-name span { display: block; }
+}
