@@ -1,4 +1,27 @@
 <div class="cl-entry major">
+  <div class="cl-ver"><strong>v23.0</strong><span>2026-12-22</span><span class="cl-badge major">Rebuild</span></div>
+  <ul class="cl-list">
+    <li><strong>全新畫面（外掛）</strong>：打開先看大盤走勢和各產業的法人、融資流向，再看持股、題材與產業，最後看一檔股票。先顯示上次資料，慢的來源在背景補。</li>
+    <li><strong>個股分析架構</strong>：5 個問題、5 大基本面檢查、獨立財務驗證、估值、上方賣壓與籌碼，最後給 A–D 分類；沒有約定門檻的比率只列數字。</li>
+    <li><strong>EPS 成長來源</strong>：拆成營收、營益率、業外、稅率、非控制權益與股數，本業衰退時會直接點出來。</li>
+    <li><strong>融資追繳風險</strong>：推估融資平均成本、維持率與 120%／130% 追繳價，和實際數據分開。</li>
+    <li><strong>移除</strong>：Playbook 進場、停損、目標價位與回測，勝率 proxy 排行、欄位與校準。其他分頁都在「舊版工具」。</li>
+  </ul>
+</div>
+
+<div class="cl-entry major">
+  <div class="cl-ver"><strong>v22.0</strong><span>2026-12-22</span><span class="cl-badge major">Stock Insight</span></div>
+  <ul class="cl-list">
+    <li><strong>個股透視</strong>：輸入任一上市櫃代號，先給結論、理由、最大風險與下一個觀察條件，規則公開；細節收合。金融股與存股用各自的標準，ETF 不套公司財報。</li>
+    <li><strong>自動抓完整資料</strong>：12 個月營收、8 季損益、三率、現金流、資本支出、自由現金流、五年本益比位置、股利、法人、融資、支撐壓力；和官方數字核對，不一致標「待複核」。</li>
+    <li><strong>我的追蹤</strong>：貼上 Yahoo 自選股整頁即可建群組，並依官方產業、供應鏈位置分類；清單與筆記只存在瀏覽器。</li>
+    <li><strong>比較與提問</strong>：兩檔並排比較、同一供應鏈環節的同業中位數、把個股數據複製成提問。</li>
+    <li><strong>速度</strong>：個股頁不再每次重跑回測，重畫由約 3.7 秒降到 0.1 秒以內；原本的完整操盤報告改為展開才計算。</li>
+    <li><strong>回測修正</strong>：交易成本改為台股實際的手續費加證交稅，並公開 Playbook 訊號沒有優於隨時進場的檢驗結果。</li>
+  </ul>
+</div>
+
+<div class="cl-entry major">
   <div class="cl-ver"><strong>v21.0</strong><span>2026-09-26</span><span class="cl-badge major">Live Quotes &amp; Quick Look</span></div>
   <ul class="cl-list">
     <li>盤中自動報價：平日 08:30–13:45 每 60 秒直連證交所 MIS（Tier 1）；Web 由瀏覽器直連，失敗時明示並退回 GitHub Actions 延遲快照，連續失敗會退避並顯示下次重試時間。</li>

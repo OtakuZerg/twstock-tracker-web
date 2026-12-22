@@ -109,7 +109,7 @@
         <div class="section-head discovery-detail-note-head">
           <div>
             <h3>完整詳表已收斂</h3>
-            <p>初始畫面每張清單先顯示前 5 檔；「勝率 proxy / 歷史校準」與每張清單前 12 檔完整詳表改為按需載入。</p>
+            <p>初始畫面每張清單先顯示前 5 檔，前 12 檔完整詳表按需載入。</p>
           </div>
           <button class="secondary-btn discovery-detail-load" type="button" data-discovery-detail-action="load" style="font-size:0.8rem;min-height:32px;">載入完整詳表</button>
         </div>

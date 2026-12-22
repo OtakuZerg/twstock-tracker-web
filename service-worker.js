@@ -7,7 +7,7 @@
 // - 內建 state 分片：stale-while-revalidate（版本綁定、體積大，先顯示再背景更新）。
 // - 市場快照 data/live_market.json、snapshot-manifest 與跨站請求完全不經過 service worker 快取，避免舊報價被當成最新。
 const CACHE_PREFIX = "twstock-pages";
-const CACHE_VERSION = "v21.0-pwa-1";
+const CACHE_VERSION = "v23.0-pwa-2";
 const CACHE_NAME = `${CACHE_PREFIX}-${CACHE_VERSION}`;
 const CODE_NETWORK_TIMEOUT_MS = 3500;
 const CODE_SHELL_PATHS = [
@@ -21,7 +21,6 @@ const CODE_SHELL_PATHS = [
   "app_files/sources/fundamental_data_normalizers.js",
   "app_files/sources/macro_data_normalizers.js",
   "app_files/web_adapter.js",
-  "app_files/analysis_frameworks.js",
   "app_files/theme_regime.js",
   "app_files/cache_repository.js",
   "app_files/performance_diagnostics.js",
@@ -38,10 +37,14 @@ const CODE_SHELL_PATHS = [
   "app_files/ui/technical_workspace_renderer.js",
   "app_files/store/discovery_workspace_selectors.js",
   "app_files/ui/discovery_workspace_renderer.js",
+  "app_files/features/stock_insight.js",
+  "app_files/ui/stock_insight_renderer.js",
+  "app_files/ui/stock_insight.css",
   "app_files/ui/trader_workspace.css",
   "app_files/ui/app_shell.css",
   "app_files/perf_worker.js",
   "app_files/main.js",
+  "app_files/stock_insight_controller.js",
   "app_files/live_sync.js"
 ];
 const DATA_SHELL_PATHS = [

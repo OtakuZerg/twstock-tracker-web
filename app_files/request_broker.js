@@ -1,12 +1,14 @@
 "use strict";
 
 (function attachRequestBroker(root) {
-  const VERSION = "request-broker-v1.1";
+  const VERSION = "request-broker-v1.2";
   const DEFAULT_TIMEOUT_MS = 12000;
   const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
   const DEFAULT_RETRY_LIMIT = 1;
   const DEFAULT_MAX_RETRY_DELAY_MS = 15000;
   const DEFAULT_CONCURRENCY = 3;
+  // 使用者正在看的畫面：排到隊伍最前面，並多給 2 個名額，不被背景更新擋住
+  const PRIORITY_EXTRA_SLOTS = 2;
   const MAX_TRACE_ROWS = 80;
   const JSON_PREFIX_RE = /^\s*[\[{]/;
   const HTML_PREFIX_RE = /^\s*(?:<!doctype\s+html|<html|<head|<body)/i;
@@ -27,6 +29,8 @@
     /存取遭拒/,
     /安全性原因/
   ];
+
+  const PASSIVE_CHALLENGE_PATTERNS = new Set([/cdn-cgi\/challenge-platform/i.source, /__CF\$cv/i.source]);
 
   function finiteNumber(value, fallback = null) {
     if (value === null || value === undefined || value === "") return fallback;
@@ -85,7 +89,9 @@
 
   function detectChallenge(text) {
     const sample = String(text || "").slice(0, 32768);
-    return CHALLENGE_PATTERNS.find((pattern) => pattern.test(sample))?.source || "";
+    // Cloudflare 會在正常頁面也塞入 challenge-platform 指令碼；只有同時出現驗證頁特徵才算被擋
+    const interstitial = /just a moment|_cf_chl|cf-chl|challenge-form|enable javascript and cookies|<title>\s*attention required/i.test(sample) || sample.length < 2048;
+    return CHALLENGE_PATTERNS.find((pattern) => pattern.test(sample) && (interstitial || !PASSIVE_CHALLENGE_PATTERNS.has(pattern.source)))?.source || "";
   }
 
   function validateResponseText(text, meta = {}) {
@@ -219,7 +225,7 @@
   function requestIdentity(options, sourceKey) {
     const body = String(options.body || "");
     const group = String(options.taskKey || "default");
-    return [group, String(options.method || "GET").toUpperCase(), sourceKey, String(options.url || ""), body].join("|");
+    return [String(options.scope || ""), group, String(options.method || "GET").toUpperCase(), sourceKey, String(options.url || ""), body].join("|");
   }
 
   function abortError() {
@@ -323,7 +329,8 @@
       };
     }
 
-    function acquire(sourceKey, limit, signal) {
+    function acquire(sourceKey, baseLimit, signal, priority = false) {
+      const limit = baseLimit + (priority ? PRIORITY_EXTRA_SLOTS : 0);
       if (signal?.aborted) return Promise.reject(abortError());
       const active = activeBySource.get(sourceKey) || 0;
       if (active < limit) {
@@ -332,7 +339,7 @@
       }
       return new Promise((resolve, reject) => {
         const queue = queueBySource.get(sourceKey) || [];
-        const row = { resolve, reject, signal, onAbort: null };
+        const row = { resolve, reject, signal, priority, limit, onAbort: null };
         row.onAbort = () => {
           const pending = queueBySource.get(sourceKey) || [];
           const index = pending.indexOf(row);
@@ -340,7 +347,9 @@
           reject(abortError());
         };
         signal?.addEventListener?.("abort", row.onAbort, { once: true });
-        queue.push(row);
+        const firstBackground = priority ? queue.findIndex((item) => !item.priority) : -1;
+        if (firstBackground >= 0) queue.splice(firstBackground, 0, row);
+        else queue.push(row);
         queueBySource.set(sourceKey, queue);
       });
     }
@@ -353,6 +362,12 @@
         next.signal?.removeEventListener?.("abort", next.onAbort);
         next.reject(abortError());
         next = queue.shift();
+      }
+      // 額外名額釋出後，背景請求要等回到一般上限才補上
+      if (next && active >= next.limit) {
+        queue.unshift(next);
+        activeBySource.set(sourceKey, active);
+        return;
       }
       if (next) {
         next.signal?.removeEventListener?.("abort", next.onAbort);
@@ -372,7 +387,7 @@
       let releaseSlot = null;
       let timeout = null;
       try {
-        releaseSlot = await acquire(context.sourceKey, context.concurrency, context.groupSignal);
+        releaseSlot = await acquire(context.sourceKey, context.concurrency, context.groupSignal, options.priority === true);
         // 排隊等待不應消耗來源請求本身的 timeout；只有取得 slot 後才開始計時。
         timeout = setTimeout(() => controller.abort(timeoutError(context.timeoutMs)), context.timeoutMs);
         const headers = { ...(options.headers || {}) };
@@ -453,7 +468,9 @@
       const concurrency = clamp(options.concurrency, 1, 12, concurrencyForSource(sourceKey));
       const expectedType = inferExpectedType(options.url, options.expectedType);
       const groupController = new AbortController();
-      const unregister = registerController(taskKey, groupController);
+      const unregisterGroup = registerController(taskKey, groupController);
+      const unregisterScope = options.scope ? registerController(`scope:${options.scope}`, groupController) : () => {};
+      const unregister = () => { unregisterGroup(); unregisterScope(); };
       const attempts = [];
       const context = { sourceKey, taskKey, method, timeoutMs, maxResponseBytes, concurrency, expectedType, groupSignal: groupController.signal };
       try {
@@ -548,6 +565,11 @@
       return controllers.size;
     }
 
+    // 分頁關閉或離開後，它排隊中的請求已沒有人接收，一併取消
+    function cancelScope(scope) {
+      return scope ? cancelGroup(`scope:${scope}`) : 0;
+    }
+
     function snapshot() {
       return {
         version: VERSION,
@@ -559,7 +581,7 @@
       };
     }
 
-    return Object.freeze({ version: VERSION, requestText, cancelGroup, snapshot });
+    return Object.freeze({ version: VERSION, requestText, cancelGroup, cancelScope, snapshot });
   }
 
   root.TwStockRequestBroker = Object.freeze({

@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "21.0";
+const APP_VERSION = "23.0";
 const STORAGE_KEY = "tsmcTerafabStockRadarV1";
 const LOCAL_STORAGE_BACKUP_MODE = "compact-preferences-v1";
 const DEVICE_SNAPSHOT_KIND = "twstock-device-snapshot";
@@ -51,15 +51,6 @@ const FOREIGN_OWNERSHIP_HISTORY_ROWS = 6;
 const ACTIVE_ETF_STATE_SNAPSHOT_LIMIT = 2;
 const CARD_VIRTUAL_WINDOW_SIZE = 96;
 const SCREENER_VIRTUAL_WINDOW_SIZE = 72;
-const ANALYST_WIN_RATE_WORKER_LIMIT = 36;
-const ANALYST_WIN_RATE_CALIBRATION_LIMIT = 8;
-const ANALYST_WIN_RATE_CALIBRATION_MIN_TRADES = 3;
-const ANALYST_WIN_RATE_CALIBRATION_OPTS = {
-  lookback: 252,
-  holdDays: 20,
-  stopAtrMul: 2,
-  targetAtrMul: 3
-};
 const TECHNICAL_DERIVED_CACHE_LIMIT = 180;
 // v18.1: request broker handles one bounded transport retry; do not retry an entire multi-source task again.
 const SCHEDULED_TASK_RETRY_LIMIT = 0;
@@ -799,6 +790,7 @@ const RESEARCH_CANDIDATE_PROFILES = {
 
 const TAB_TARGETS = [
   "market",
+  "watch",
   "overview",
   "screener",
   "report",
@@ -3793,8 +3785,6 @@ const state = {
   autoUpdateLog: null,
   decisionDigest: null,
   performance: {},
-  analystWinRate: null,
-  analystWinRateCalibration: null,
   futuresSettlementReminderLast: "",
   activeTab: "market",
   newsCache: null,
@@ -3809,7 +3799,6 @@ const state = {
     showDivergence: false        // v7.8 RSI / MACD 背離斜線
   },
   // v7.8：全 WATCHLIST 回測排名（Feature 1）
-  watchlistBacktest: { results: [], runAt: null, opts: null },
   // v7.8：自動同步 TWSE50 / MID100 成分股（Feature 3）
   customTWSE50: null,           // null=用內建；array=覆寫
   customMID100: null,
@@ -4017,10 +4006,19 @@ function taiwanPriceLimitFromBase(basePrice) {
 function formatNumber(value, digits = 2) {
   const number = toNumber(value);
   if (number === null) return "-";
-  return number.toLocaleString("zh-TW", {
-    minimumFractionDigits: Number.isInteger(number) ? 0 : digits,
-    maximumFractionDigits: digits
-  });
+  return numberFormatterFor(Number.isInteger(number) ? 0 : digits, digits).format(number);
+}
+
+// v22：toLocaleString 每次都重建 Intl 物件；回測時會呼叫數十萬次，改用快取的格式器
+const _numberFormatters = new Map();
+function numberFormatterFor(minDigits, maxDigits) {
+  const key = `${minDigits}|${maxDigits}`;
+  let formatter = _numberFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("zh-TW", { minimumFractionDigits: minDigits, maximumFractionDigits: maxDigits });
+    _numberFormatters.set(key, formatter);
+  }
+  return formatter;
 }
 
 function formatPct(value) {
@@ -4299,7 +4297,9 @@ function quoteFreshnessInfo(quote, now = new Date()) {
 // 資料狀態不是漲跌方向：用 good / warn / bad 狀態色，不借用紅漲綠跌的 up / down
 function quoteFreshnessChipHtml(quote) {
   const info = quoteFreshnessInfo(quote);
-  const cls = info.level === "fresh" ? "good" : info.level === "stale" || info.level === "missing" ? "bad" : "warn";
+  const cls = info.level === "fresh" ? "good"
+    : info.level === "stale" || info.level === "missing" ? "bad"
+      : info.level === "fallback" || info.level === "warn" ? "warn" : "flat";
   return `<span class="chip ${cls}" title="${escapeHtml(info.detail)}">${escapeHtml(info.label)}</span>`;
 }
 
@@ -4661,8 +4661,9 @@ function changeClass(value) {
 }
 
 function statusToneClass(tone) {
-  if (tone === "up") return "good";
-  if (tone === "down") return "bad";
+  if (tone === "up" || tone === "status-good") return "good";
+  if (tone === "down" || tone === "status-bad") return "bad";
+  if (tone === "status-warn") return "warn";
   return tone || "flat";
 }
 
@@ -5258,8 +5259,8 @@ function buildTradePlan(stock, technical, price, quote, rsMulti, rev) {
     : rr >= 2
       ? "風報比尚可，值得等訊號完成"
       : rr >= 1
-        ? "風報比普通，需靠勝率與紀律補強"
-        : "風報比偏差，除非勝率極高，否則不宜硬做";
+        ? "風報比普通"
+        : "風報比偏差，不宜硬做";
   const invalidation = stopPrice !== null
     ? `跌破 ${formatNumber(stopPrice)} 視為 setup 失效`
     : "尚未定義明確停損，先不要加大部位";
@@ -6178,6 +6179,13 @@ function cancelFetchTaskGroup(taskKey = currentFetchTaskKey()) {
   });
 }
 
+// 離開舊版工具時，取消背景裡還在排隊、已沒有人接收的請求，避免擋住新畫面
+if (typeof window !== "undefined" && typeof chrome !== "undefined" && chrome.runtime?.id && !isPublishedWebRuntime()) {
+  window.addEventListener("pagehide", () => {
+    chrome.runtime.sendMessage({ type: "page-closed" }, () => void chrome.runtime.lastError);
+  });
+}
+
 async function fetchText(url, {
   method = "GET",
   body = null,
@@ -6558,7 +6566,18 @@ function applyPublishedAfterCloseSnapshot(snapshot) {
       asOf: domain.asOf || null, expectedAsOf: domain.expectedAsOf || null, period: domain.period || null,
       count: Number(domain.count) || 0, freshCount: Number(domain.freshCount) || 0,
       targetCount: Number(domain.targetCount) || Number(snapshot.targetCount) || 0,
-      fallbackUsed: domain.fallbackUsed === true, source: domain.source || ""
+      fallbackUsed: domain.fallbackUsed === true, source: domain.source || "",
+      marketCoverage: Object.fromEntries(Object.entries(domain.marketCoverage || {}).map(([market, row]) => [market, {
+        id: market === "TWO" ? "TWO" : "TW",
+        label: row?.label || (market === "TWO" ? "TPEx" : "TWSE"),
+        asOf: row?.asOf || null,
+        expectedAsOf: row?.expectedAsOf || domain.expectedAsOf || null,
+        count: Math.max(0, Number(row?.count) || 0),
+        freshCount: Math.max(0, Number(row?.freshCount) || 0),
+        targetCount: Math.max(0, Number(row?.targetCount) || 0),
+        missingCount: Math.max(0, Number(row?.missingCount) || 0),
+        staleCount: Math.max(0, Number(row?.staleCount) || 0)
+      }]))
     }])),
     delivery: snapshot.delivery || null,
     counts,
@@ -11807,7 +11826,8 @@ function biasDisciplineAction(study, technical) {
   return study.level.action;
 }
 
-function calculateTechnical(code, externalRows = null) {
+// options.signalOnly：回測逐日重算時只需要 playbook 訊號，略過不影響訊號的事件回測（否則為 O(n²)）
+function calculateTechnical(code, externalRows = null, options = {}) {
   const rows = externalRows !== null ? externalRows : latestKlines(code);
   const memoKey = externalRows === null ? klineMemoSignature(code, rows) : "";
   if (memoKey && _technicalDerivedCache.has(memoKey)) {
@@ -11861,7 +11881,7 @@ function calculateTechnical(code, externalRows = null) {
     60: ma60Series,
     240: ma240Series
   });
-  const biasStudy = buildBiasDisciplineStudy(rows, latest.close, ma20Series);
+  const biasStudy = options.signalOnly === true ? null : buildBiasDisciplineStudy(rows, latest.close, ma20Series);
   const ma10Slope = ma10Series.at(-1) !== null && ma10Series.at(-6) !== null
     ? ma10Series.at(-1) - ma10Series.at(-6)
     : null;
@@ -12004,6 +12024,7 @@ function calculateTechnical(code, externalRows = null) {
   };
 
   technical.playbook = buildPlaybookAnalysis(technical);
+  if (options.signalOnly === true) return technical;
   technical.events = buildTechnicalEvents(technical);
   technical.eventTimeline = buildTechnicalEventTimeline(technical);
   technical.eventBacktest = buildTechnicalEventBacktest(technical);
@@ -12014,139 +12035,6 @@ function calculateTechnical(code, externalRows = null) {
 // 週線技術分析包裝器 — 使用週K聚合後呼叫 calculateTechnical
 function calculateWeeklyTechnical(code) {
   return calculateTechnical(code, aggregateWeeklyBars(latestKlines(code)));
-}
-
-// ─── Playbook 回測（next-open v2）──────────────────────────────────────────
-// 訊號只使用當日收盤以前資料，下一交易日開盤才成交；同一標的不重疊持倉，
-// 並由 analysis_frameworks.js 的單一 execution model 統一成本、滑價與同根 K 棒規則。
-function backtestPlaybook(code, opts = {}) {
-  const lookback = opts.lookback ?? 252;      // 近 1 年交易日
-  const rows = latestKlines(code);
-  if (!Array.isArray(rows) || rows.length < 80) return null;
-  const simulator = analysisFrameworks()?.simulateLongTrades;
-  if (typeof simulator !== "function") return null;
-  const startIdx = Math.max(60, rows.length - lookback);
-  const signals = [];
-  for (let i = startIdx; i < rows.length - 1; i++) {
-    const partial = rows.slice(0, i + 1);
-    let signal;
-    try { signal = calculateTechnical(code, partial); } catch (_) { continue; }
-    if (!signal || !signal.ready || !signal.playbook) continue;
-    const pb = signal.playbook;
-    if (!pb.levels?.primaryEntry || !pb.levels?.stop) continue;
-    const isBullish = (pb.trendLabel && pb.trendLabel.includes("多"))
-      || (pb.cardSummary && (pb.cardSummary.includes("進場") || pb.cardSummary.includes("做多")));
-    if (!isBullish) continue;
-    const atr = signal.atr14 || (signal.latest.high - signal.latest.low);
-    if (!Number.isFinite(atr) || atr <= 0) continue;
-    signals.push({ index: i, atr });
-  }
-  return simulator(rows, signals, {
-    holdDays: opts.holdDays ?? 20,
-    stopAtrMul: opts.stopAtrMul ?? 2,
-    targetAtrMul: opts.targetAtrMul ?? 3,
-    costBpsPerSide: opts.costBpsPerSide ?? 10,
-    slippageBpsPerSide: opts.slippageBpsPerSide ?? 5
-  });
-}
-
-// ─── v7.8 Feature 1：全 WATCHLIST 回測排名表 ──────────────────────────────────
-// 對整個 WATCHLIST 跑 playbook 回測，依「勝率 × 平均 R」綜合分排序。
-async function runWatchlistBacktest(opts = {}) {
-  const results = [];
-  const filteredStocks = WATCHLIST.filter((s) => s.suffix && (latestKlines(s.code) || []).length >= 80);
-  let done = 0;
-  for (const stock of filteredStocks) {
-    try {
-      const result = backtestPlaybook(stock.code, opts);
-      if (result && result.count >= 3) {
-        results.push({
-          code: stock.code,
-          name: stock.name,
-          count: result.count,
-          wins: result.wins,
-          winRate: result.winRate,
-          avgR: result.avgR,
-          avgPnl: result.avgPnl,
-          totalPnl: result.totalPnl,
-          maxDD: result.maxDD,
-          stopReason: result.stopReason,
-          targetReason: result.targetReason,
-          timeReason: result.timeReason,
-          methodVersion: result.methodVersion,
-          assumptions: result.assumptions
-        });
-      }
-    } catch (_) {
-      // 個別股票回測失敗則跳過，不阻塞全市場跑
-    }
-    done++;
-    if (done % 20 === 0) {
-      setStatus(`回測進度 ${done}/${filteredStocks.length}...`);
-      // 讓 UI 有機會更新
-      await new Promise((r) => setTimeout(r, 0));
-    }
-  }
-  // 綜合分 = 勝率 × 平均 R（兩者皆正才有意義）
-  results.forEach((r) => {
-    r.score = (r.winRate || 0) * (r.avgR || 0);
-  });
-  results.sort((a, b) => b.score - a.score);
-  return results;
-}
-
-function renderBacktestRankingPanel() {
-  const cache = state.watchlistBacktest || {};
-  const results = Array.isArray(cache.results) ? cache.results : [];
-  return `
-    <div class="panel-lite" style="margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
-        <div>
-          <h3 style="margin:0 0 4px;font-size:1rem;">📊 全 WATCHLIST 回測排名</h3>
-          <p style="color:var(--muted);font-size:0.78rem;margin:0;">訊號於收盤確認、下一交易日開盤成交；同標的不重疊持倉，納入每邊 10 bps 成本與 5 bps 滑價研究假設，再依「勝率 × 平均 R」排序。</p>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button id="runWatchlistBacktestBtn" class="secondary-btn" type="button">執行全市場回測</button>
-          ${results.length ? `<button id="exportBacktestCsvBtn" class="ghost-btn" type="button" style="font-size:0.78rem;">匯出回測 CSV</button>` : ""}
-        </div>
-      </div>
-      ${cache.runAt ? `<p style="color:var(--muted);font-size:0.74rem;margin:0 0 8px;">最近執行：${escapeHtml(formatDateTime(cache.runAt))}，共 ${results.length} 檔有效樣本</p>` : ""}
-      ${results.length ? `
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>排名</th>
-                <th>代碼 / 名稱</th>
-                <th class="num">樣本</th>
-                <th class="num">勝率</th>
-                <th class="num">平均 R</th>
-                <th class="num">平均報酬</th>
-                <th class="num">最大回撤</th>
-                <th class="num">綜合分</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${results.slice(0, 30).map((r, idx) => `
-                <tr style="cursor:pointer;" data-jump-section="report" data-jump-stock-code="${escapeHtml(r.code)}">
-                  <td>${idx + 1}</td>
-                  <td><strong>${escapeHtml(r.code)}</strong> ${escapeHtml(r.name)}</td>
-                  <td class="num">${r.count}</td>
-                  <td class="num"><strong class="${r.winRate >= 0.55 ? "up" : r.winRate >= 0.4 ? "flat" : "down"}">${(r.winRate * 100).toFixed(1)}%</strong></td>
-                  <td class="num ${r.avgR > 0.5 ? "up" : r.avgR > 0 ? "flat" : "down"}">${r.avgR.toFixed(2)}R</td>
-                  <td class="num ${r.avgPnl > 0 ? "up" : "down"}">${(r.avgPnl * 100).toFixed(2)}%</td>
-                  <td class="num down">${(r.maxDD * 100).toFixed(2)}%</td>
-                  <td class="num"><strong>${r.score.toFixed(3)}</strong></td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>
-        ${results.length > 30 ? `<p style="color:var(--muted);font-size:0.74rem;margin:6px 0 0;">顯示前 30 名，共 ${results.length} 檔</p>` : ""}
-        <p style="color:var(--muted);font-size:0.7rem;margin:6px 0 0;">⚠️ 成本與滑價是可調模型假設，不代表實際券商費率或稅負；目前股池仍有存活者偏差，結果只供策略檢驗。</p>
-      ` : '<p style="color:var(--muted);font-size:0.82rem;">尚未執行。按「執行全市場回測」開始（約 10-30 秒，依股池大小）。</p>'}
-    </div>
-  `;
 }
 
 // ─── v7.8 Feature 3：TWSE50 / MID100 自動同步 ─────────────────────────────────
@@ -12217,70 +12105,6 @@ function renderIndexSyncPanel() {
           <button id="resetIndexComponentsBtn" class="ghost-btn" type="button" style="font-size:0.78rem;">回復內建清單</button>
         </div>
       ` : ""}
-    </div>
-  `;
-}
-
-function renderBacktestPanel(stock) {
-  if (!stock || !stock.code) return "";
-  const result = (() => { try { return backtestPlaybook(stock.code); } catch (_) { return null; } })();
-  if (!result || !result.count) {
-    return `<div class="panel-lite" style="margin-bottom:14px;">
-      <h3 style="margin:0 0 8px;font-size:1rem;">📈 Playbook 回測</h3>
-      <p style="color:var(--muted);font-size:0.82rem;margin:0;">資料不足或近一年無 playbook 多頭訊號（至少需 80 根日線）。</p>
-    </div>`;
-  }
-  const winColor = result.winRate >= 0.55 ? "up" : result.winRate >= 0.4 ? "flat" : "down";
-  const rColor = result.avgR >= 0.5 ? "up" : result.avgR >= 0 ? "flat" : "down";
-  return `
-    <div class="panel-lite" style="margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-        <h3 style="margin:0;font-size:1rem;">📈 Playbook 回測（近 1 年）</h3>
-        <span style="color:var(--muted);font-size:0.74rem;">收盤訊號 → 次日開盤 / 2ATR 停損 / 3ATR 目標</span>
-      </div>
-      <div class="report-grid" style="margin-bottom:10px;">
-        <article class="rank-card">
-          <h3>績效摘要</h3>
-          <div class="rank-list">
-            <div class="rank-row"><span>樣本</span><strong>${result.count} 筆訊號</strong></div>
-            <div class="rank-row"><span>勝率</span><strong class="${winColor}">${(result.winRate * 100).toFixed(1)}%（${result.wins}/${result.count}）</strong></div>
-            <div class="rank-row"><span>平均 R</span><strong class="${rColor}">${result.avgR.toFixed(2)}R</strong></div>
-            <div class="rank-row"><span>平均報酬</span><strong class="${result.avgPnl > 0 ? "up" : "down"}">${(result.avgPnl * 100).toFixed(2)}%</strong></div>
-          </div>
-        </article>
-        <article class="rank-card">
-          <h3>出場分布</h3>
-          <div class="rank-list">
-            <div class="rank-row"><span>觸目標</span><strong class="up">${result.targetReason} 筆</strong></div>
-            <div class="rank-row"><span>觸停損</span><strong class="down">${result.stopReason} 筆</strong></div>
-            <div class="rank-row"><span>滿期</span><strong>${result.timeReason} 筆</strong></div>
-            <div class="rank-row"><span>最大回撤</span><strong class="down">${(result.maxDD * 100).toFixed(2)}%</strong></div>
-          </div>
-        </article>
-      </div>
-      <details style="margin-top:8px;">
-        <summary style="cursor:pointer;font-size:0.78rem;color:var(--muted);">最近 10 筆交易</summary>
-        <div class="table-wrap" style="margin-top:8px;">
-          <table style="font-size:0.78rem;">
-            <thead><tr><th>訊號日</th><th>進場日</th><th class="num">進場價</th><th>出場日</th><th class="num">出場價</th><th>出場原因</th><th class="num">R</th><th class="num">報酬</th></tr></thead>
-            <tbody>
-              ${result.trades.slice(-10).reverse().map((t) => `
-                <tr>
-                  <td>${escapeHtml(t.signalDate)}</td>
-                  <td>${escapeHtml(t.entryDate)}</td>
-                  <td class="num">${formatNumber(t.entryPrice)}</td>
-                  <td>${escapeHtml(t.exitDate)}</td>
-                  <td class="num">${formatNumber(t.exitPrice)}</td>
-                  <td><span class="chip ${t.exitReason.startsWith("target") ? "up" : t.exitReason.startsWith("stop") ? "down" : "flat"}">${t.exitReason.startsWith("target") ? "目標" : t.exitReason.startsWith("stop") ? "停損" : "滿期"}</span></td>
-                  <td class="num ${t.rMultiple > 0 ? "up" : "down"}">${t.rMultiple.toFixed(2)}R</td>
-                  <td class="num ${t.pnl > 0 ? "up" : "down"}">${(t.pnl * 100).toFixed(2)}%</td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
-        </div>
-      </details>
-      <p style="color:var(--muted);font-size:0.7rem;margin:8px 0 0;">⚠️ ${escapeHtml(result.methodVersion || "playbook-next-open-v2")} 採單一不重疊持倉、同根 K 棒先算停損，並納入每邊 10 bps 成本與 5 bps 滑價研究假設；不代表實際費率，也未消除目前股池的存活者偏差。</p>
     </div>
   `;
 }
@@ -15342,26 +15166,14 @@ function normalizeStateAfterLoad() {
     screener: Math.max(0, Number(state.virtualWindows?.screener) || 0),
     cards: Math.max(0, Number(state.virtualWindows?.cards) || 0)
   };
-  state.analystWinRate = (state.analystWinRate && typeof state.analystWinRate === "object" && !Array.isArray(state.analystWinRate))
-    ? state.analystWinRate
-    : null;
-  state.analystWinRateCalibration = (state.analystWinRateCalibration && typeof state.analystWinRateCalibration === "object" && !Array.isArray(state.analystWinRateCalibration))
-    ? {
-      ...state.analystWinRateCalibration,
-      rows: Array.isArray(state.analystWinRateCalibration.rows) ? state.analystWinRateCalibration.rows : []
-    }
-    : null;
+  // v23 拿掉勝率 proxy 與全市場回測；清掉舊版留下的結果
+  delete state.analystWinRate;
+  delete state.analystWinRateCalibration;
+  delete state.watchlistBacktest;
   // v7.8：K 棒標記 / 背離斜線
   if (typeof state.chartView.showPatternMarkers !== "boolean") state.chartView.showPatternMarkers = false;
   if (typeof state.chartView.showDivergence !== "boolean") state.chartView.showDivergence = false;
-  // v7.8 normalize：全市場回測 / TWSE50 自動同步 / TDCC 歷史 / 選擇權 OI
-  state.watchlistBacktest = (state.watchlistBacktest && typeof state.watchlistBacktest === "object" && !Array.isArray(state.watchlistBacktest))
-    ? {
-      results: Array.isArray(state.watchlistBacktest.results) ? state.watchlistBacktest.results : [],
-      runAt: state.watchlistBacktest.runAt || null,
-      opts: state.watchlistBacktest.opts || null
-    }
-    : { results: [], runAt: null, opts: null };
+  // v7.8 normalize：TWSE50 自動同步 / TDCC 歷史 / 選擇權 OI
   state.customTWSE50 = Array.isArray(state.customTWSE50)
     ? state.customTWSE50.filter((c) => typeof c === "string" && c.trim())
     : null;
@@ -15433,7 +15245,7 @@ function normalizeStateAfterLoad() {
   state.earningsCalendar = (state.earningsCalendar && typeof state.earningsCalendar === "object" && !Array.isArray(state.earningsCalendar)) ? state.earningsCalendar : {};
   state.chartPeriod = state.chartPeriod === "weekly" ? "weekly" : "daily";
   state.tradingRadarMode = normalizeTradingRadarMode(state.tradingRadarMode);
-  state.screenerSort = state.screenerSort || "radar";
+  state.screenerSort = !state.screenerSort || state.screenerSort === "winRate" ? "radar" : state.screenerSort; // v23 拿掉勝率欄，舊設定改回雷達
   state.activeTab = normalizeTabTarget(state.activeTab);
   delete state.autoRefreshEnabled; // v21：輕量定時由 LiveSync（盤中自動直連報價）取代
   delete state.autoRefreshMinutes;
@@ -16874,8 +16686,6 @@ function buildStatePayload() {
     screenerColumnMode: state.screenerColumnMode,
     screenerLiquidityFilter: state.screenerLiquidityFilter,
     virtualWindows: state.virtualWindows,
-    analystWinRate: state.analystWinRate,
-    analystWinRateCalibration: state.analystWinRateCalibration,
     idleAutoUpdateEnabled: state.idleAutoUpdateEnabled,
     idleAutoUpdateUserOptIn: state.idleAutoUpdateUserOptIn,
     autoUpdateLog: state.autoUpdateLog,
@@ -16888,7 +16698,6 @@ function buildStatePayload() {
     futuresSettlementReminderLast: state.futuresSettlementReminderLast,
     chartView: state.chartView,
     // v7.8 新增持久化欄位
-    watchlistBacktest: state.watchlistBacktest,
     customTWSE50: state.customTWSE50,
     customMID100: state.customMID100,
     indexComponentsSync: state.indexComponentsSync,
@@ -16921,8 +16730,6 @@ function buildLocalStorageBackup(payload) {
     screenerSort: payload.screenerSort,
     screenerSortDir: payload.screenerSortDir,
     virtualWindows: payload.virtualWindows || {},
-    analystWinRate: payload.analystWinRate || null,
-    analystWinRateCalibration: payload.analystWinRateCalibration || null,
     idleAutoUpdateEnabled: payload.idleAutoUpdateUserOptIn === true && payload.idleAutoUpdateEnabled === true,
     idleAutoUpdateUserOptIn: payload.idleAutoUpdateUserOptIn === true,
     autoUpdateLog: normalizeAutoUpdateLog(payload.autoUpdateLog),
@@ -21483,7 +21290,6 @@ const TECHNICAL_GLOSSARY = [
 
 const TABLE_TERM_GLOSSARY = {
   radar: ["雷達分", "本工具的 0-100 排序分數，依目前雷達模式整合 Setup、R:R、RS、量能、月營收、籌碼、ETF 共識與風險扣分。"],
-  winRateProxy: ["勝率 proxy", "工具內研究排序分數，整合預期差、技術確認、籌碼結構、流動性、處置風險與 R:R；Top 候選會用近一年 playbook 回測做輕量歷史校準。不是股癌或任何外部機構的原始模型，也不是實際勝率或買賣建議。"],
   total: ["綜合分", "本工具的基礎量化分數：MA 位置、RS 分位、量能、籌碼、月營收 YoY 加總，作為雷達分的底層訊號之一。"],
   setup: ["Setup", "本工具用趨勢、位置、量價、入場與停損完整度估出的交易設定分數；分數高代表比較接近可規劃交易。"],
   rr: ["R:R", "Reward / Risk，目標價到入場價的潛在報酬，除以入場價到停損價的風險；低於 1 代表風報比偏弱。"],
@@ -21527,7 +21333,7 @@ const TABLE_TERM_GLOSSARY = {
   technicalEvents: ["今日技術事件", "事件清單列出目前最新日線觸發的技術事件，例如跌破大量低、站上大量高、ATR 停損、POC 成本區、KD 交叉與背離。"],
   eventFreshness: ["事件新鮮度", "回看最近 20 根日線，判斷大量 K、週線大量 K、POC、MA20 與 ATR 追蹤停損的收盤穿越是今日、近3日、近5日或延續，並標示目前仍有效或已失效。"],
   eventBacktest: ["事件後續航", "用同一檔股票過去相似技術事件做簡易事件研究，統計事件後 1 / 3 / 5 / 10 日續航率、平均報酬與逆風幅度；樣本少時只作參考。"],
-  playbook: ["講義判讀", "依講義式趨勢、均線扣抵、量價、切線、大量 K 半價與 checklist 產生的規則式摘要，並推導進場、停損與目標價位。"],
+  playbook: ["講義判讀", "依講義式趨勢、均線扣抵、量價、切線、大量 K 半價與 checklist 產生的規則式摘要。"],
   etfSnapshot: ["快照", "某一時間點抓到的 ETF 完整持股資料；至少需要兩筆不同時間快照，才有換股 / 加減碼比較。"],
   etfWeight: ["權重", "單一持股占 ETF 投資組合的比例；多檔 ETF 同時持有時會加總成 ETF 共識權重。"],
   etfChange: ["近1 / 3 / 7日", "以最新快照對照指定天數前的快照，標出新增、移除、加碼與減碼。"],
@@ -21674,9 +21480,9 @@ function latestDateLabel(values) {
 
 function dataHealthTone(score) {
   const value = Number(score);
-  if (value >= 85) return "up";
-  if (value >= 60) return "warn";
-  return "down";
+  if (value >= 85) return "status-good";
+  if (value >= 60) return "status-warn";
+  return "status-bad";
 }
 
 function dataHealthStatusLabel(score) {
@@ -22477,7 +22283,7 @@ function renderMobileDataIdentity() {
     </div>
     <div class="mobile-data-metric"><span>持股</span><strong>${formatNumber(holdings.length, 0)} 檔</strong></div>
     <div class="mobile-data-metric" title="有報價 ${holdingQuoteCount} 檔；只計可核對日期的目前報價"><span>報價新鮮</span><strong>${formatNumber(holdingFresh, 0)}/${formatNumber(holdings.length, 0)}</strong></div>
-    <button id="mobileDeviceSnapshotBtn" class="mobile-data-device-btn" type="button" title="${imported ? "更新" : "匯入桌機"}裝置快照；檔案不上傳伺服器">${imported ? "更新快照" : "匯入快照"} · 不上傳</button>
+    <button id="mobileDeviceSnapshotBtn" class="mobile-data-device-btn" type="button" title="${imported ? "更新" : "匯入桌機"}裝置快照；檔案不上傳伺服器">${imported ? "更新" : "匯入"}</button>
   `;
 }
 
@@ -22856,26 +22662,7 @@ function renderScreener() {
     const operation = buildOperationProfile({ stock, scale, radar, tradePlan, execution, valuation, technical, beta, vol, rev, rsMulti, activeEtfSignal, dispositionRisk });
     const bigMoney = bigMoneyPresenceSignal(stock.code, technical);
     const retailSentiment = retailSentimentSignal(stock.code, technical);
-    const winRateFeature = analystWinRateFeatureFromSignals({
-      stock,
-      technical,
-      quote,
-      rev,
-      vol,
-      rsMulti,
-      tradePlan,
-      radar,
-      chipSignal: stockChipSignal(stock.code),
-      bigMoney,
-      retail: retailSentiment,
-      activeEtfSignal,
-      dispositionRisk,
-      liquidity: stockLiquidityInfo(stock.code),
-      analystLens
-    });
-    const rawWinRate = scoreAnalystWinRateFeatures([winRateFeature], 1)[0] || null;
-    const winRate = rawWinRate ? (applyAnalystWinRateCalibrationToRows([rawWinRate], "")[0] || rawWinRate) : null;
-    return { stock, sc, total, rsMulti, beta, vol, rev, quote, valuation, technical, tradingState, tradePlan, analystLens, activeEtfSignal, dispositionRisk, radar, winRate, execution, scale, operation, bigMoney, retailSentiment };
+    return { stock, sc, total, rsMulti, beta, vol, rev, quote, valuation, technical, tradingState, tradePlan, analystLens, activeEtfSignal, dispositionRisk, radar, execution, scale, operation, bigMoney, retailSentiment };
   });
 
   // ── Sort ──
@@ -22884,7 +22671,6 @@ function renderScreener() {
   rows.sort((a, b) => {
     let va, vb;
     if (sort === "radar")  { va = a.radar?.score ?? -999; vb = b.radar?.score ?? -999; }
-    else if (sort === "winRate")  { va = a.winRate?.score ?? -999; vb = b.winRate?.score ?? -999; }
     else if (sort === "total")  { va = a.total; vb = b.total; }
     else if (sort === "rs")    { va = a.rsMulti?.r65 ?? -999; vb = b.rsMulti?.r65 ?? -999; }
     else if (sort === "rs1m")  { va = a.rsMulti?.r21 ?? -999; vb = b.rsMulti?.r21 ?? -999; }
@@ -23027,7 +22813,6 @@ function renderScreener() {
       <thead><tr>
         <th class="sc-sticky">股票</th>
         ${sortHeader("radar", "雷達")}
-        ${sortHeader("winRate", "勝率", "sc-g6")}
         ${sortHeader("state", "交易狀態", "sc-g6")}
         ${sortHeader("fresh", "新事件", "sc-g6")}
         <th data-sc="sc-g1" style="text-align:center;cursor:default;">綜合分</th>
@@ -23053,7 +22838,7 @@ function renderScreener() {
         <th style="text-align:center;cursor:default;">籌碼</th>
       </tr></thead>
       <tbody>
-      ${tableRows.map(({ stock, sc, total, rsMulti, beta, vol, rev, quote, technical, tradingState, tradePlan, radar, winRate, activeEtfSignal, dispositionRisk, execution, scale, operation, bigMoney, retailSentiment }) => {
+      ${tableRows.map(({ stock, sc, total, rsMulti, beta, vol, rev, quote, technical, tradingState, tradePlan, radar, activeEtfSignal, dispositionRisk, execution, scale, operation, bigMoney, retailSentiment }) => {
         const zone = technical.ready ? maZoneInfo(technical.latest.close, technical.ma5, technical.ma20, technical.ma60, technical.ma240) : null;
         const eventTimeline = technical.ready ? technical.eventTimeline : null;
         const eventBacktest = technical.ready ? technical.eventBacktest : null;
@@ -23077,10 +22862,6 @@ function renderScreener() {
           <td style="text-align:center;font-size:1.05rem;font-weight:900;" class="${radarToneClass(radar.score)}">
             ${radar.score}
             <div style="font-size:0.7rem;font-weight:700;color:var(--muted);">${escapeHtml(radar.stage)}</div>
-          </td>
-          <td data-sc="sc-g6" style="text-align:center;font-size:0.92rem;font-weight:900;" class="${winRate?.tone === "up" ? "up" : winRate?.tone === "down" ? "down" : "flat"}">
-            ${winRate ? formatNumber(winRate.score, 0) : "-"}
-            <div style="font-size:0.68rem;font-weight:700;color:var(--muted);">${escapeHtml(winRate?.stage || "proxy")}</div>
           </td>
           <td data-sc="sc-g6" style="font-size:0.78rem;">
             <strong class="${tradingState?.tone === "up" ? "up" : tradingState?.tone === "down" ? "down" : "flat"}">${escapeHtml(tradingState?.label || "待日線")}</strong>
@@ -23140,7 +22921,7 @@ function renderScreener() {
     </table>
     </div>
     ${renderTableTermNotes(
-      ["radar", "winRateProxy", "tradingState", "technicalEvents", "eventFreshness", "eventBacktest", "total", "marketCapTier", "operationRole", "executable", "setup", "rr", "rs", "volumeZ", "beta", "revenueYoy", "etfConsensus", "dispositionRisk", "bigMoney", "retailMood", "chip", "limitLock"],
+      ["radar", "tradingState", "technicalEvents", "eventFreshness", "eventBacktest", "total", "marketCapTier", "operationRole", "executable", "setup", "rr", "rs", "volumeZ", "beta", "revenueYoy", "etfConsensus", "dispositionRisk", "bigMoney", "retailMood", "chip", "limitLock"],
       `交易雷達分會依目前模式與市值級距改變權重。這是排序工具，不是保證獲利。${!hasTaiex ? " RS / Beta 需先點「更新大盤指數」。" : ""}${!Object.keys(state.revenue).length ? " 月營收 YoY 需先點「更新月營收」。" : ""}`
     )}`;
 }
@@ -27755,9 +27536,6 @@ function renderCards() {
       const trendClass = trendColorClass(technical);
       const signalText = pb ? pb.cardSummary : technical.signal;
       const checkBadge = pb ? `${pb.checklistPasses}/${pb.checklist.length} ✓` : `${technical.score} 分`;
-      const entryText = pb?.levels?.primaryEntry ? `進 ${escapeHtml(playbookEntryText(pb.levels.primaryEntry))}` : "";
-      const stopText = pb?.levels?.stop ? `停 ${formatNumber(pb.levels.stop.price)}` : "";
-      const targetText = pb?.levels?.target1 ? `目 ${formatNumber(pb.levels.target1.price)}` : "";
       return `
         <div class="card-tech-label">朱家泓技術</div>
         <div class="card-tech-signal ${trendClass}">
@@ -27768,9 +27546,6 @@ function renderCards() {
           <path d="${sparklinePath(technical.rows, 260, 56)}"></path>
         </svg>
         <div class="metric-badges" style="font-size:0.74rem;">
-          ${entryText ? `<span>${entryText}</span>` : ""}
-          ${stopText ? `<span>${stopText}</span>` : ""}
-          ${targetText ? `<span>${targetText}</span>` : ""}
           <span>RSI ${formatNumber(technical.rsi14)}</span>
           <span>量${formatNumber(technical.volumeRatio)}x</span>
           ${pb ? `<span>量價 ${escapeHtml(pb.volumeLabel)}</span>` : ""}
@@ -28970,53 +28745,6 @@ function renderPlaybookPriceLevelRow(label, value, detail = "", tone = "") {
   `;
 }
 
-function renderPlaybookPriceLevels(levels) {
-  if (!levels) return "";
-  const primary = levels.primaryEntry
-    ? `${levels.primaryEntry.label} ${playbookEntryText(levels.primaryEntry)}`
-    : "-";
-  const primaryDetail = levels.primaryEntry
-    ? `${levels.primaryEntry.source}；${levels.primaryEntry.confirmation}`
-    : "";
-  const secondary = levels.secondaryEntry
-    ? `${levels.secondaryEntry.label} ${playbookEntryText(levels.secondaryEntry)}`
-    : "-";
-  const secondaryDetail = levels.secondaryEntry
-    ? `${levels.secondaryEntry.source}；${levels.secondaryEntry.confirmation}`
-    : "";
-  const stopText = levels.stop ? formatNumber(levels.stop.price) : "-";
-  const stopDetail = levels.stop ? `${levels.stop.source}；${levels.stop.confirmation}` : "";
-  const target1Text = levels.target1 ? formatNumber(levels.target1.price) : "-";
-  const target1Detail = levels.target1 ? `${levels.target1.source}${levels.target1.note ? `；${levels.target1.note}` : ""}` : "";
-  const target2Text = levels.target2 ? formatNumber(levels.target2.price) : "-";
-  const target2Detail = levels.target2 ? `${levels.target2.source}${levels.target2.note ? `；${levels.target2.note}` : ""}` : "";
-  const supportText = levels.mainSupport ? `${formatNumber(levels.mainSupport.price)} ${levels.mainSupport.label}` : "-";
-  const pressureText = levels.mainPressure ? `${formatNumber(levels.mainPressure.price)} ${levels.mainPressure.label}` : "-";
-  const candleText = [
-    levels.largeBull ? `長紅 ${levels.largeBull.date} 半價 ${formatNumber(levels.largeBull.half)}` : "",
-    levels.largeBear ? `長黑 ${levels.largeBear.date} 半價 ${formatNumber(levels.largeBear.half)}` : ""
-  ].filter(Boolean).join(" / ") || "-";
-  const atrPocText = [
-    levels.atrRisk?.available ? `ATR追蹤 ${formatNumber(levels.atrRisk.trailingStop)}` : "",
-    levels.pocCheck?.available ? `POC ${formatNumber(levels.pocCheck.low)}–${formatNumber(levels.pocCheck.high)}` : ""
-  ].filter(Boolean).join(" / ") || "-";
-  return `
-    <div class="report-card">
-      <h3>朱家泓 × 林穎講義價位框架</h3>
-      ${renderPlaybookPriceLevelRow("動作傾向", `${levels.actionBias} · 信心${levels.confidence}`, levels.volumeContext)}
-      ${renderPlaybookPriceLevelRow("進場 1", primary, primaryDetail, "up")}
-      ${renderPlaybookPriceLevelRow("進場 2", secondary, secondaryDetail)}
-      ${renderPlaybookPriceLevelRow("停損 / 失效", stopText, stopDetail, "down")}
-      ${renderPlaybookPriceLevelRow("目標 1", target1Text, target1Detail, "up")}
-      ${renderPlaybookPriceLevelRow("目標 2", target2Text, target2Detail)}
-      ${renderPlaybookPriceLevelRow("支撐 / 壓力", `${supportText} / ${pressureText}`)}
-      ${renderPlaybookPriceLevelRow("大量 K 半價", candleText)}
-      ${renderPlaybookPriceLevelRow("ATR / POC", atrPocText)}
-      ${renderPlaybookPriceLevelRow("規則來源", levels.basis.slice(0, 3).join("、"))}
-    </div>
-  `;
-}
-
 function largeVolumeAnchorText(anchor) {
   if (!anchor) return "-";
   const ratio = anchor.volumeRatio20 !== null && anchor.volumeRatio20 !== undefined ? `${formatNumber(anchor.volumeRatio20, 2)}x` : "最大量參考";
@@ -29322,7 +29050,6 @@ function renderPlaybookReportSection(technical) {
       ${renderRecoverySignalPanel(technical)}
       ${renderTechnicalDecisionLayerPanel(technical)}
       ${renderOscillatorChecklistPanel(technical)}
-      ${renderPlaybookPriceLevels(playbook.levels)}
     </div>
     <div class="note-box" style="margin-top: 16px;">
       <p class="snapshot-trend-note"><strong>判讀方法：</strong>${escapeHtml(playbook.methodNote)}</p>
@@ -29498,7 +29225,6 @@ function renderReport() {
 
     ${renderTechChipDecisionCard(stock, technical)}
 
-    ${renderBacktestPanel(stock)}
 
     ${isEtfCode(stock.code) ? renderEtfResearchSection(stock, quote) : ""}
 
@@ -29703,9 +29429,6 @@ function renderReport() {
           ${technical.playbook ? `<span>講義趨勢 ${escapeHtml(technical.playbook.trendLabel)}</span>` : ""}
           ${technical.playbook ? `<span>位置 ${escapeHtml(technical.playbook.positionLabel)}</span>` : ""}
           ${technical.playbook ? `<span>量價 ${escapeHtml(technical.playbook.volumeLabel)}</span>` : ""}
-          ${technical.playbook?.levels?.primaryEntry ? `<span>進場 ${escapeHtml(playbookEntryText(technical.playbook.levels.primaryEntry))}</span>` : ""}
-          ${technical.playbook?.levels?.stop ? `<span>停損 ${formatNumber(technical.playbook.levels.stop.price)}</span>` : ""}
-          ${technical.playbook?.levels?.target1 ? `<span>目標 ${formatNumber(technical.playbook.levels.target1.price)}</span>` : ""}
           ${renderTechnicalMaBadges(technical)}
           <span>RSI ${formatNumber(technical.rsi14)}</span>
           <span>MACD柱 ${formatNumber(technical.macd.histogram)}</span>
@@ -30959,477 +30682,6 @@ function discoveryBuildRow(stock) {
   };
 }
 
-function analysisFrameworks() {
-  return (typeof window !== "undefined" && window.TwStockAnalysisFrameworks) ? window.TwStockAnalysisFrameworks : null;
-}
-
-function analystWinRateFeatureFromSignals(context = {}) {
-  const stock = context.stock || {};
-  const technical = context.technical || null;
-  const quote = context.quote || null;
-  const rev = context.rev || null;
-  const vol = context.vol || null;
-  const rsMulti = context.rsMulti || null;
-  const tradePlan = context.tradePlan || null;
-  const radar = context.radar || null;
-  const chipSignal = context.chipSignal || stockChipSignal(stock.code);
-  const bigMoney = context.bigMoney || null;
-  const retail = context.retail || null;
-  const activeEtfSignal = context.activeEtfSignal || null;
-  const dispositionRisk = context.dispositionRisk || null;
-  const liquidity = context.liquidity || stockLiquidityInfo(stock.code);
-  return {
-    code: stock.code,
-    name: stock.name,
-    technicalReady: Boolean(technical?.ready),
-    radarScore: radar?.score ?? null,
-    setupScore: tradePlan?.setupScore ?? null,
-    rr: tradePlan?.rr ?? null,
-    rs21: rsMulti?.r21 ?? null,
-    rs65: rsMulti?.r65 ?? null,
-    revenueYoy: rev?.yoyPct ?? null,
-    revenueMom: rev?.momPct ?? null,
-    volumeZ: vol?.zScore ?? null,
-    quotePct: quote?.pct ?? null,
-    chipScore: chipSignal?.score ?? null,
-    bigMoneyScore: bigMoney?.sortScore ?? null,
-    bigMoneyLabel: bigMoney?.label || "",
-    retailHeatScore: retail?.heatScore ?? null,
-    retailLabel: retail?.label || "",
-    activeEtfScore: activeEtfSignal?.score ?? null,
-    activeEtfLabel: activeEtfSignal?.label || "",
-    dispositionRiskScore: dispositionRisk?.riskScore ?? null,
-    dispositionRiskLabel: dispositionRisk?.label || "",
-    liquidityTier: liquidity?.tier || "unknown",
-    liquidityLabel: liquidity?.label || "",
-    inBuyZone: tradePlan?.inBuyZone === true,
-    aboveBuyFar: tradePlan?.aboveBuyFar === true,
-    tradeAction: tradePlan?.action || "",
-    entryText: tradePlan?.entryText || "",
-    analystStance: context.analystLens?.stance || ""
-  };
-}
-
-function analystWinRateFeatureForStock(stock, options = {}) {
-  const technical = options.technical || calculateTechnical(stock.code);
-  const quote = quoteFor(stock.code);
-  const rev = revenueFor(stock.code);
-  const valuation = valuationFor(stock.code);
-  const rsMulti = taiexKlines().length >= 20 ? calculateRSMulti(stock.code) : null;
-  const vol = volumeAnomalyInfo(stock.code);
-  const sc = compositeScore(stock.code, () => 1);
-  const total = sc.ma + sc.rs + sc.vol + sc.chip + sc.rev;
-  const tradePlan = buildTradePlan(stock, technical, quote?.price ?? latestValue(stock), quote, rsMulti, rev);
-  const analystLens = buildAnalystLens(stock, valuation, rev, rsMulti);
-  const activeEtfSignal = activeEtfStockSignal(stock.code);
-  const dispositionRisk = dispositionRiskSignal(stock.code, { vol, quote });
-  const radar = buildTradingRadarScore({
-    stock,
-    sc,
-    total,
-    rsMulti,
-    beta: null,
-    vol,
-    rev,
-    quote,
-    valuation,
-    technical,
-    tradePlan,
-    analystLens,
-    activeEtfSignal,
-    dispositionRisk,
-    scale: stockScaleInfo(stock)
-  });
-  const chipSignal = stockChipSignal(stock.code);
-  const bigMoney = bigMoneyPresenceSignal(stock.code, technical);
-  const retail = retailSentimentSignal(stock.code, technical);
-  const liquidity = stockLiquidityInfo(stock.code);
-  return analystWinRateFeatureFromSignals({
-    stock,
-    technical,
-    quote,
-    rev,
-    vol,
-    rsMulti,
-    tradePlan,
-    radar,
-    chipSignal,
-    bigMoney,
-    retail,
-    activeEtfSignal,
-    dispositionRisk,
-    liquidity,
-    analystLens
-  });
-}
-
-function scoreAnalystWinRateFeatures(features, limit = ANALYST_WIN_RATE_WORKER_LIMIT) {
-  const fw = analysisFrameworks();
-  if (fw && typeof fw.scoreAnalystWinRateBatch === "function") {
-    return fw.scoreAnalystWinRateBatch(features, { limit });
-  }
-  return [];
-}
-
-function analystWinRateCalibrationSignature(signature) {
-  return [
-    "calibration",
-    APP_VERSION,
-    signature || "",
-    ANALYST_WIN_RATE_CALIBRATION_OPTS.lookback,
-    ANALYST_WIN_RATE_CALIBRATION_OPTS.holdDays,
-    ANALYST_WIN_RATE_CALIBRATION_OPTS.stopAtrMul,
-    ANALYST_WIN_RATE_CALIBRATION_OPTS.targetAtrMul
-  ].join("|");
-}
-
-function analystWinRateCalibrationRows(signature = "") {
-  const target = signature ? analystWinRateCalibrationSignature(signature) : "";
-  if (_analystWinRateCalibration.signature && (!target || _analystWinRateCalibration.signature === target) && Array.isArray(_analystWinRateCalibration.rows)) {
-    return _analystWinRateCalibration.rows;
-  }
-  const saved = state.analystWinRateCalibration;
-  if (saved && Array.isArray(saved.rows) && (!target || saved.signature === target)) return saved.rows;
-  return [];
-}
-
-function analystWinRateCalibrationMap(signature = "") {
-  return Object.fromEntries(analystWinRateCalibrationRows(signature)
-    .filter((row) => row && row.code)
-    .map((row) => [String(row.code), row]));
-}
-
-function applyAnalystWinRateCalibrationToRows(rows, signature = "") {
-  const fw = analysisFrameworks();
-  const map = analystWinRateCalibrationMap(signature);
-  if (!Object.keys(map).length) return Array.isArray(rows) ? rows : [];
-  if (fw && typeof fw.applyAnalystWinRateCalibrationBatch === "function") {
-    return fw.applyAnalystWinRateCalibrationBatch(rows, map);
-  }
-  return Array.isArray(rows) ? rows : [];
-}
-
-function analystWinRateSignature(stocks) {
-  const codes = (stocks || []).map((stock) => stock.code).join(",");
-  return [
-    APP_VERSION,
-    state.filter,
-    currentSearchText(),
-    state.lastUpdated || "",
-    state.klineUpdatedAt || "",
-    Object.keys(state.quotes || {}).length,
-    Object.keys(state.institutional || {}).length,
-    codes
-  ].join("|");
-}
-
-let _analystWinRateWorker = {
-  signature: "",
-  status: "idle",
-  rows: [],
-  updatedAt: null,
-  error: ""
-};
-let _analystWinRatePendingSignature = "";
-let _analystWinRateCalibration = {
-  signature: "",
-  status: "idle",
-  rows: [],
-  updatedAt: null,
-  error: ""
-};
-let _analystWinRateCalibrationPendingSignature = "";
-
-function analystWinRateCalibrationStatsForStock(stock) {
-  const code = stock?.code || "";
-  const result = (() => { try { return backtestPlaybook(code, ANALYST_WIN_RATE_CALIBRATION_OPTS); } catch (_) { return null; } })();
-  if (!result || result.count < ANALYST_WIN_RATE_CALIBRATION_MIN_TRADES) {
-    return {
-      code,
-      name: stock?.name || "",
-      count: result?.count || 0,
-      winRate: result?.winRate ?? null,
-      avgR: result?.avgR ?? null,
-      maxDD: result?.maxDD ?? null,
-      available: false,
-      runAt: new Date().toISOString(),
-      source: "playbook-backtest-v12.1"
-    };
-  }
-  return {
-    code,
-    name: stock?.name || "",
-    count: result.count,
-    wins: result.wins,
-    winRate: result.winRate,
-    avgR: result.avgR,
-    avgPnl: result.avgPnl,
-    totalPnl: result.totalPnl,
-    maxDD: result.maxDD,
-    stopReason: result.stopReason,
-    targetReason: result.targetReason,
-    timeReason: result.timeReason,
-    available: true,
-    runAt: new Date().toISOString(),
-    source: "playbook-backtest-v12.1",
-    opts: ANALYST_WIN_RATE_CALIBRATION_OPTS
-  };
-}
-
-function scheduleAnalystWinRateCalibrationRefresh(rows, stocks, signature) {
-  const sig = analystWinRateCalibrationSignature(signature || analystWinRateSignature(stocks));
-  if (_analystWinRateCalibration.signature === sig || _analystWinRateCalibrationPendingSignature === sig) return;
-  if (state.analystWinRateCalibration?.signature === sig && Array.isArray(state.analystWinRateCalibration.rows) && state.analystWinRateCalibration.rows.length) {
-    _analystWinRateCalibration = {
-      signature: sig,
-      status: "ready",
-      rows: state.analystWinRateCalibration.rows,
-      updatedAt: state.analystWinRateCalibration.updatedAt || null,
-      error: ""
-    };
-    return;
-  }
-  const codeToStock = new Map((stocks || []).map((stock) => [String(stock.code), stock]));
-  const targets = (Array.isArray(rows) ? rows : [])
-    .map((row) => codeToStock.get(String(row.code)))
-    .filter(Boolean)
-    .slice(0, ANALYST_WIN_RATE_CALIBRATION_LIMIT);
-  if (!targets.length) return;
-  _analystWinRateCalibrationPendingSignature = sig;
-  _analystWinRateCalibration = {
-    ..._analystWinRateCalibration,
-    signature: sig,
-    status: "loading",
-    error: ""
-  };
-  window.setTimeout(async () => {
-    const out = [];
-    try {
-      for (const stock of targets) {
-        out.push(analystWinRateCalibrationStatsForStock(stock));
-        await wait(10);
-      }
-      const saved = {
-        version: APP_VERSION,
-        methodVersion: analysisFrameworks()?.version || "",
-        signature: sig,
-        rows: out,
-        updatedAt: new Date().toISOString(),
-        source: "playbook-backtest-calibration",
-        opts: ANALYST_WIN_RATE_CALIBRATION_OPTS
-      };
-      _analystWinRateCalibration = {
-        signature: sig,
-        status: "ready",
-        rows: out,
-        updatedAt: saved.updatedAt,
-        error: ""
-      };
-      state.analystWinRateCalibration = saved;
-      state.performance = {
-        ...(state.performance || {}),
-        analystWinRateCalibration: {
-          available: true,
-          checkedAt: saved.updatedAt,
-          rows: out.length,
-          limit: ANALYST_WIN_RATE_CALIBRATION_LIMIT,
-          source: saved.source
-        }
-      };
-      persistStateSilently("勝率歷史校準");
-      cacheRepositorySet(`analysis:win-rate-calibration:${sig}`, saved, { version: APP_VERSION, type: "analystWinRateCalibration" });
-      if (state.activeTab === "discovery") render({ scope: "active" });
-    } catch (error) {
-      _analystWinRateCalibration = {
-        ..._analystWinRateCalibration,
-        status: "fallback",
-        error: error && error.message ? error.message : String(error)
-      };
-      state.performance = {
-        ...(state.performance || {}),
-        analystWinRateCalibration: {
-          available: false,
-          checkedAt: new Date().toISOString(),
-          error: _analystWinRateCalibration.error
-        }
-      };
-    } finally {
-      if (_analystWinRateCalibrationPendingSignature === sig) _analystWinRateCalibrationPendingSignature = "";
-    }
-  }, 250);
-}
-
-function scheduleAnalystWinRateWorkerRefresh(stocks, features, signature) {
-  const sig = signature || analystWinRateSignature(stocks);
-  if (_analystWinRateWorker.signature === sig || _analystWinRatePendingSignature === sig) return;
-  _analystWinRatePendingSignature = sig;
-  _analystWinRateWorker = {
-    ..._analystWinRateWorker,
-    signature: sig,
-    status: "loading",
-    error: ""
-  };
-  const payloadFeatures = Array.isArray(features) ? features : (stocks || []).map((stock) => analystWinRateFeatureForStock(stock));
-  runPerfWorkerTask("analystWinRateBatch", {
-    rows: payloadFeatures,
-    limit: ANALYST_WIN_RATE_WORKER_LIMIT,
-    calibrations: analystWinRateCalibrationMap(signature)
-  }, 2000)
-    .then((result) => {
-      const rows = Array.isArray(result?.rows) ? result.rows : [];
-      const saved = {
-        version: APP_VERSION,
-        methodVersion: result?.methodVersion || analysisFrameworks()?.version || "",
-        signature: sig,
-        rows,
-        updatedAt: new Date().toISOString(),
-        source: "web-worker"
-      };
-      _analystWinRateWorker = {
-        signature: sig,
-        status: "ready",
-        rows,
-        updatedAt: saved.updatedAt,
-        error: ""
-      };
-      state.analystWinRate = saved;
-      state.performance = {
-        ...(state.performance || {}),
-        analystWinRateWorker: {
-          available: true,
-          checkedAt: saved.updatedAt,
-          rows: rows.length,
-          methodVersion: saved.methodVersion
-        }
-      };
-      persistStateSilently("勝率研究快取");
-      cacheRepositorySet(`analysis:win-rate:${sig}`, saved, { version: APP_VERSION, type: "analystWinRate" });
-      if (state.activeTab === "discovery") render({ scope: "active" });
-    })
-    .catch((error) => {
-      _analystWinRateWorker = {
-        ..._analystWinRateWorker,
-        status: "fallback",
-        error: error && error.message ? error.message : String(error)
-      };
-      state.performance = {
-        ...(state.performance || {}),
-        analystWinRateWorker: {
-          available: false,
-          checkedAt: new Date().toISOString(),
-          error: _analystWinRateWorker.error,
-          mode: "fallback-main-thread"
-        }
-      };
-    })
-    .finally(() => {
-      if (_analystWinRatePendingSignature === sig) _analystWinRatePendingSignature = "";
-    });
-}
-
-function analystFactorListHtml(factors, emptyText) {
-  const rows = Array.isArray(factors) ? factors : [];
-  if (!rows.length) return `<div style="color:var(--muted);font-size:0.78rem;">${escapeHtml(emptyText)}</div>`;
-  return rows.slice(0, 3).map((factor) => `
-    <div class="kv-row" style="gap:8px;">
-      <span>${escapeHtml(factor.label)}</span>
-      <strong class="${factor.points > 0 ? "up" : "down"}">${factor.points > 0 ? "+" : ""}${formatNumber(factor.points, 1)}</strong>
-    </div>
-    <div style="color:var(--muted);font-size:0.72rem;margin:-4px 0 4px;">${escapeHtml(factor.detail || "")}</div>
-  `).join("");
-}
-
-function analystCalibrationSummaryHtml(row) {
-  const cal = row?.calibration;
-  if (!cal) {
-    return `<div class="kv-row"><span>歷史校準</span><strong class="flat">等待回測</strong></div>`;
-  }
-  if (!cal.available) {
-    return `<div class="kv-row"><span>歷史校準</span><strong class="warn">${escapeHtml(cal.label || "樣本不足")}</strong></div>`;
-  }
-  const adj = Number(cal.adjustment) || 0;
-  const adjText = `${adj > 0 ? "+" : ""}${formatNumber(adj, 0)}`;
-  const winText = cal.winRate !== null && cal.winRate !== undefined ? `${formatNumber(cal.winRate * 100, 1)}%` : "-";
-  const avgRText = cal.avgR !== null && cal.avgR !== undefined ? `${formatNumber(cal.avgR, 2)}R` : "-";
-  return `
-    <div class="kv-row"><span>歷史校準</span><strong class="${escapeHtml(cal.tone || "flat")}">${adjText} 分 · ${winText} / ${avgRText}</strong></div>
-    <div style="color:var(--muted);font-size:0.72rem;margin:-2px 0 4px;">樣本 n=${formatNumber(cal.count || 0, 0)} · ${escapeHtml((cal.reasons || []).slice(0, 2).join("、") || cal.label || "中性")}</div>
-  `;
-}
-
-function renderAnalystWinRatePanel(stocks) {
-  const scanStocks = (stocks || []).slice(0, 220);
-  const signature = analystWinRateSignature(scanStocks);
-  const features = scanStocks.map((stock) => analystWinRateFeatureForStock(stock));
-  const fallbackRows = scoreAnalystWinRateFeatures(features, 12);
-  const cachedStateRows = state.analystWinRate?.signature === signature && Array.isArray(state.analystWinRate?.rows)
-    ? state.analystWinRate.rows
-    : [];
-  const rawRows = _analystWinRateWorker.signature === signature && _analystWinRateWorker.rows.length
-    ? _analystWinRateWorker.rows
-    : cachedStateRows.length
-      ? cachedStateRows
-      : fallbackRows;
-  const rows = applyAnalystWinRateCalibrationToRows(rawRows, signature);
-  scheduleAnalystWinRateWorkerRefresh(scanStocks, features, signature);
-  scheduleAnalystWinRateCalibrationRefresh(rows, scanStocks, signature);
-  const fw = analysisFrameworks();
-  const topRows = rows.slice(0, 6);
-  const calibrationStatus = _analystWinRateCalibration.status === "ready" || state.analystWinRateCalibration?.signature === analystWinRateCalibrationSignature(signature)
-    ? "歷史校準已載入"
-    : _analystWinRateCalibration.status === "loading"
-      ? "歷史校準計算中"
-      : "歷史校準待回測";
-  const sourceNotes = [
-    ...(fw?.wallStreetSourceNotes || []).slice(0, 3)
-  ];
-  const sourceNoteText = sourceNotes.length
-    ? sourceNotes.join("；")
-    : "CFA / FINRA / Investor.gov 連結只作研究流程與風險揭露參考；本面板的個股排序來自工具內 proxy 與本機回測校準。";
-  return `
-    <article class="discovery-section-card" data-analyst-win-rate-panel>
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-        <div>
-          <h3 style="margin-bottom:4px;">勝率 proxy / 歷史校準</h3>
-          <p style="margin:0;color:var(--muted);font-size:0.82rem;line-height:1.55;">工具內排序模型：先看預期差、修正動能、技術確認、籌碼結構、流動性與 R:R，再用近一年 playbook 回測做輕量校準。這不是任何外部節目或機構的原始勝率模型，也不是買賣建議。</p>
-        </div>
-        <div class="chip-row chip-row-compact">
-          <span class="chip">掃描 ${formatNumber(scanStocks.length, 0)} 檔</span>
-          <span class="chip ${_analystWinRateWorker.status === "ready" ? "good" : "flat"}">${_analystWinRateWorker.status === "ready" ? "Worker 已更新" : _analystWinRateWorker.status === "loading" ? "Worker 計算中" : "主執行緒 fallback"}</span>
-          <span class="chip ${_analystWinRateCalibration.status === "ready" ? "good" : "flat"}">${escapeHtml(calibrationStatus)}</span>
-          <span class="chip">方法 ${escapeHtml(fw?.version || "fallback")}</span>
-        </div>
-      </div>
-      <div class="report-grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));">
-        ${topRows.length ? topRows.map((row) => `
-          <article class="rank-card" data-stock-code="${escapeHtml(row.code)}" style="cursor:pointer;">
-            <h3>${escapeHtml(row.name)} ${escapeHtml(row.code)}</h3>
-            <div class="kv-row"><span>勝率 proxy</span><strong class="${row.tone === "up" ? "up" : row.tone === "down" ? "down" : "flat"}">${formatNumber(row.score, 0)} / 100 · ${escapeHtml(row.label)}</strong></div>
-            ${row.baseScore !== undefined ? `<div class="kv-row"><span>Raw proxy</span><strong>${formatNumber(row.baseScore, 0)} / 100</strong></div>` : ""}
-            ${analystCalibrationSummaryHtml(row)}
-            <div class="kv-row"><span>階段</span><strong>${escapeHtml(row.stage || "-")}</strong></div>
-            <div class="kv-row"><span>信心</span><strong>${escapeHtml(row.confidence || "-")}</strong></div>
-            <div style="margin-top:8px;font-size:0.78rem;font-weight:800;">加分因子</div>
-            ${analystFactorListHtml(row.positive, "暫無明顯加分因子")}
-            <div style="margin-top:8px;font-size:0.78rem;font-weight:800;">扣分 / 風險</div>
-            ${analystFactorListHtml(row.risk, "暫無明顯扣分因子")}
-            ${row.missing?.length ? `<div style="margin-top:6px;color:var(--muted);font-size:0.72rem;">缺資料：${escapeHtml(row.missing.join(" / "))}</div>` : ""}
-          </article>
-        `).join("") : `<div class="empty">尚無足夠資料建立勝率研究清單。請先更新日線、報價、月營收與籌碼。</div>`}
-      </div>
-      <div class="note-box" style="margin-top:10px;">
-        <strong>方法來源與邊界</strong>
-        <p style="margin:6px 0 0;color:var(--muted);font-size:0.78rem;line-height:1.55;">${escapeHtml(sourceNoteText)}。Podcast transcript 不用來產生個股勝率；若只是在工具內借用「風控、趨勢、籌碼」這類一般原則，UI 會明確標成 proxy。所有排序仍需用官方公告 / 月營收 / 財報 / 交易所資料交叉核對。</p>
-        <div class="link-row" style="margin-top:8px;">
-          <a class="link-chip" href="https://www.cfainstitute.org/sites/default/files/-/media/documents/support/research-challenge/challenge/rc-equity-research-report-essentials.pdf" target="_blank" rel="noopener">CFA Equity Research Essentials</a>
-          <a class="link-chip" href="https://www.finra.org/rules-guidance/key-topics/research-analyst-rules" target="_blank" rel="noopener">FINRA Research Analyst Rules</a>
-          <a class="link-chip" href="https://www.investor.gov/introduction-investing/getting-started/assessing-your-risk-tolerance" target="_blank" rel="noopener">Investor.gov Risk Tolerance</a>
-        </div>
-      </div>
-    </article>
-  `;
-}
-
 function discoveryMetricLine(row) {
   const ma = row.ma || {};
   const indicators = row.indicators || {};
@@ -31559,7 +30811,7 @@ function renderDiscoveryCandidates(options = {}) {
     ${renderer.renderHero(viewModel)}
     ${renderer.renderFilterNote()}
     ${renderForeignBuyStreakPanel(baseStocks)}
-    ${showDetail ? renderAnalystWinRatePanel(baseStocks) : renderer.renderDetailNote()}
+    ${showDetail ? "" : renderer.renderDetailNote()}
     ${renderer.renderTables(viewModel)}
   `;
 }
@@ -31598,9 +30850,6 @@ function buildThemeSignalCardHtml({ stock, technical }) {
         ${technical.recoverySignal?.available ? `<span>修復 ${escapeHtml(technical.recoverySignal.label)}</span>` : ""}
         ${technical.decisionLayer ? `<span>決策 ${escapeHtml(technical.decisionLayer.summary)}</span>` : ""}
         ${technical.oscillatorChecklist?.available ? `<span>動能 ${escapeHtml(technical.oscillatorChecklist.summary)}</span>` : ""}
-        ${technical.playbook?.levels?.primaryEntry ? `<span>進 ${escapeHtml(playbookEntryText(technical.playbook.levels.primaryEntry))}</span>` : ""}
-        ${technical.playbook?.levels?.stop ? `<span>停 ${formatNumber(technical.playbook.levels.stop.price)}</span>` : ""}
-        ${technical.playbook?.levels?.target1 ? `<span>目 ${formatNumber(technical.playbook.levels.target1.price)}</span>` : ""}
         <span>收 ${formatNumber(technical.latest.close)}</span>
         ${renderTechnicalMaBadges(technical)}
         <span>RSI ${formatNumber(technical.rsi14)}</span>
@@ -41612,7 +40861,7 @@ function highRiskAuditRow(label, ok, detail, tabTarget, actionHtml = "") {
   return `
     <div class="rank-row">
       <span>${escapeHtml(label)}</span>
-      <strong class="${ok ? "up" : "down"}">${escapeHtml(ok ? "可用" : "需更新")}</strong>
+      <strong class="${ok ? "status-good" : "status-bad"}">${escapeHtml(ok ? "可用" : "需更新")}</strong>
       <span style="color:var(--muted);font-size:0.76rem;">${escapeHtml(detail)}</span>
       ${actionHtml}
       ${tabTarget ? `<button class="link-chip inline-action-chip" type="button" data-tab-target="${escapeHtml(tabTarget)}">前往</button>` : ""}
@@ -41621,12 +40870,12 @@ function highRiskAuditRow(label, ok, detail, tabTarget, actionHtml = "") {
 }
 
 function autoUpdateStatusMeta(status, context = "run") {
-  if (status === "running") return { label: "執行中", tone: "warn" };
-  if (status === "stopping") return { label: "停止中", tone: "warn" };
+  if (status === "running") return { label: "執行中", tone: "status-warn" };
+  if (status === "stopping") return { label: "停止中", tone: "status-warn" };
   if (status === "pending") return { label: context === "step" ? "待執行" : "背景待命", tone: "flat" };
-  if (status === "completed") return { label: "完成", tone: "up" };
-  if (status === "warn") return { label: "完成但待重試", tone: "warn" };
-  if (status === "error") return { label: "失敗", tone: "down" };
+  if (status === "completed") return { label: "完成", tone: "status-good" };
+  if (status === "warn") return { label: "完成但待重試", tone: "status-warn" };
+  if (status === "error") return { label: "失敗", tone: "status-bad" };
   if (status === "cancelled") return { label: "已停止", tone: "flat" };
   if (status === "skipped") return { label: "已略過", tone: "flat" };
   return { label: "待命", tone: "flat" };
@@ -41637,13 +40886,13 @@ function autoUpdateLogFreshness(logInput) {
   const finishedKey = log.finishedAt ? dateKeyInTaipei(new Date(log.finishedAt)) : "";
   const todayKey = dateKeyInTaipei();
   if (log.status === "running" || log.status === "stopping" || log.status === "pending") {
-    return { label: "本次進行中", tone: "warn", freshToday: false };
+    return { label: "本次進行中", tone: "status-warn", freshToday: false };
   }
   if (finishedKey === todayKey && log.status === "completed") {
-    return { label: "本日已完成", tone: "up", freshToday: true };
+    return { label: "本日已完成", tone: "status-good", freshToday: true };
   }
   if (finishedKey === todayKey && (log.status === "warn" || log.status === "cancelled")) {
-    return { label: "本日部分完成", tone: "warn", freshToday: true };
+    return { label: "本日部分完成", tone: "status-warn", freshToday: true };
   }
   if (log.finishedAt) return { label: `上次 ${formatDateTime(log.finishedAt)}`, tone: "flat", freshToday: false };
   return { label: "尚未跑完整", tone: "flat", freshToday: false };
@@ -41705,6 +40954,59 @@ function renderCoverageScopeCards() {
     </div>` : "";
 }
 
+function publishedDomainMarketCoverageText(domain) {
+  const rows = domain?.marketCoverage || {};
+  return ["TW", "TWO"].map((key) => rows[key]).filter((row) => row?.targetCount > 0).map((row) => {
+    const label = row.label || (row.id === "TWO" ? "TPEx" : "TWSE");
+    return `${label} ${row.freshCount}/${row.targetCount} · ${row.asOf || "待補"}`;
+  }).join("；");
+}
+
+function publishedMarketCoverageRows() {
+  if (!isPublishedWebRuntime()) return [];
+  const domainLabels = { quotes: "報價", klines: "日線", institutional: "法人", margin: "資券" };
+  const domains = state.afterCloseSnapshotMeta?.domains || {};
+  return [["TW", "TWSE"], ["TWO", "TPEx"]].map(([market, label]) => {
+    const parts = Object.entries(domainLabels).map(([id, domainLabel]) => {
+      const row = domains[id]?.marketCoverage?.[market];
+      return row?.targetCount > 0 ? { id, label: domainLabel, ...row } : null;
+    }).filter(Boolean);
+    if (!parts.length) return null;
+    const targetCount = Math.max(...parts.map((row) => Number(row.targetCount) || 0));
+    const freshCount = Math.min(...parts.map((row) => Number(row.freshCount) || 0));
+    const dates = parts.map((row) => row.asOf).filter(Boolean).sort();
+    const expectedDates = parts.map((row) => row.expectedAsOf).filter(Boolean).sort();
+    const asOf = dates[0] || null;
+    const expectedAsOf = expectedDates.at(-1) || null;
+    const tone = targetCount > 0 && freshCount >= targetCount
+      ? "status-good"
+      : freshCount > 0 ? "status-warn" : "status-bad";
+    return {
+      market,
+      label,
+      freshCount,
+      targetCount,
+      asOf,
+      expectedAsOf,
+      tone,
+      detail: parts.map((row) => `${row.label} ${row.freshCount}/${row.targetCount} · ${row.asOf || "待補"}`).join("｜")
+    };
+  }).filter(Boolean);
+}
+
+function renderPublishedMarketCoverageCards() {
+  const rows = publishedMarketCoverageRows();
+  return rows.length ? `
+    <div class="coverage-scope-grid published-market-coverage" data-published-market-coverage>
+      ${rows.map((row) => `
+        <article class="coverage-scope-card">
+          <span>${escapeHtml(row.label)} 盤後核心</span>
+          <strong class="${escapeHtml(row.tone)}">${formatNumber(row.freshCount, 0)}/${formatNumber(row.targetCount, 0)}</strong>
+          <small>最舊資料日 ${escapeHtml(row.asOf || "待補")}；預期 ${escapeHtml(row.expectedAsOf || "待補")}<br>${escapeHtml(row.detail)}</small>
+        </article>`).join("")}
+    </div>` : "";
+}
+
 function renderDataHealthPanel() {
   const health = buildDataHealthSummary();
   const staleText = health.staleLayers.length
@@ -41726,6 +41028,7 @@ function renderDataHealthPanel() {
         </div>
       </div>
       ${renderCoverageScopeCards()}
+      ${renderPublishedMarketCoverageCards()}
       <div class="data-health-actions">
         <span class="chip ${statusToneClass(health.autoFreshness.tone)}">${escapeHtml(health.autoFreshness.label)}</span>
         <span class="chip ${statusToneClass(health.tone)}">${escapeHtml(staleText)}</span>
@@ -41759,12 +41062,12 @@ function renderSourceReliabilityPanel() {
   const modeLabel = isPublishedWebRuntime() ? "Web 延遲快照" : "Extension 收盤後同步";
   const sourceRows = rows.map((row) => {
     const isBlocked = Date.parse(row.nextRetryAt || "") > Date.now();
-    const tone = isBlocked || row.consecutiveFailures >= 3 ? "down" : row.consecutiveFailures ? "warn" : row.lastSuccess ? "up" : "flat";
+    const tone = isBlocked || row.consecutiveFailures >= 3 ? "status-bad" : row.consecutiveFailures ? "status-warn" : row.lastSuccess ? "status-good" : "flat";
     const status = isBlocked ? "暫停重試" : row.consecutiveFailures ? row.lastCategoryLabel || "失敗" : row.lastSuccess ? "可用" : "待使用";
     return `
       <tr data-source-health-row="${escapeHtml(row.key)}">
         <td><strong>${escapeHtml(row.label)}</strong><br><small>${escapeHtml(row.key)}</small></td>
-        <td><span class="chip ${tone}">${escapeHtml(status)}</span></td>
+        <td><span class="chip ${statusToneClass(tone)}">${escapeHtml(status)}</span></td>
         <td>${escapeHtml(row.lastSuccess ? formatDateTime(row.lastSuccess) : "-")}</td>
         <td>${formatNumber(row.lastLatencyMs || 0, 0)} ms<br><small>${row.lastBytes ? `${formatNumber(row.lastBytes, 0)} bytes` : ""}</small></td>
         <td>${formatNumber(row.consecutiveFailures || 0, 0)}${row.lastError ? `<br><small title="${escapeHtml(row.lastError)}">${escapeHtml(row.lastError.slice(0, 72))}${row.lastError.length > 72 ? "…" : ""}</small>` : ""}</td>
@@ -41782,8 +41085,8 @@ function renderSourceReliabilityPanel() {
         <div class="chip-row chip-row-compact">
           <span class="chip flat">背景執行 ${formatNumber(running, 0)}</span>
           <span class="chip flat">新鮮略過 ${formatNumber(skipped.length, 0)}</span>
-          <span class="chip ${failed.length ? "warn" : "up"}">任務失敗 ${formatNumber(failed.length, 0)}</span>
-          <span class="chip ${blocked ? "down" : "flat"}">來源暫停 ${formatNumber(blocked, 0)}</span>
+          <span class="chip ${failed.length ? "warn" : "good"}">任務失敗 ${formatNumber(failed.length, 0)}</span>
+          <span class="chip ${blocked ? "bad" : "flat"}">來源暫停 ${formatNumber(blocked, 0)}</span>
         </div>
       </div>
       <p class="note-box" style="margin:0;">開頁不自動跨站抓取。收盤後同步先完成報價與日線，其他來源依 TTL 以最多 2 路背景執行；Podcast、新聞、SBL 與深度法人回補仍為使用時才抓。</p>
@@ -43442,10 +42745,9 @@ function renderMacroTab(options = {}) {
       <div class="section-head" style="margin-top:10px;">
         <div>
           <h2>全市場視野 / 自動化維護</h2>
-          <p>跨股池回測排名、指數成分股自動同步、儲存層管理（IndexedDB）。</p>
+          <p>指數成分股自動同步、儲存層管理（IndexedDB）。</p>
         </div>
       </div>
-      ${renderBacktestRankingPanel()}
       ${renderIndexSyncPanel()}
       ${renderStorageMigrationPanel()}
       <div class="section-head" style="margin-top:10px;">
@@ -44542,9 +43844,10 @@ function renderTraderDesk() {
   const domainRows = Object.entries(domainLabels).map(([id, label]) => {
     const domain = state.afterCloseSnapshotMeta?.domains?.[id];
     const current = id === "klines" ? state.klines?.[stock.code]?.at(-1) : state[id]?.[stock.code];
+    const marketCoverage = publishedDomainMarketCoverageText(domain);
     return { label, coverage: isPublishedWebRuntime() && domain ? `${domain.freshCount}/${domain.targetCount} 檔` : current ? "已有資料" : "待補資料",
       asOf: id === "revenue" ? (current?.yearMonth ? `此股月份 ${current.yearMonth}` : `此股缺資料 · 股池最新 ${domain?.period || "待補"}`) : `此股日期 ${current?.asOf || current?.sourceDate || current?.date || "待補"}`,
-      note: isPublishedWebRuntime() && domain ? `研究股池覆蓋 · ${domain.source || "來源待補"}${domain.fallbackUsed ? " · 含備援／缺口" : ""}` : current?.source || current?.sourceLabel || "尚未取得可核對來源" };
+      note: isPublishedWebRuntime() && domain ? `研究股池覆蓋 · ${domain.source || "來源待補"}${domain.fallbackUsed ? " · 含備援／缺口" : ""}${marketCoverage ? ` · ${marketCoverage}` : ""}` : current?.source || current?.sourceLabel || "尚未取得可核對來源" };
   });
 
   let quickLook = null;
@@ -44643,11 +43946,13 @@ function renderAfterCloseScheduleStatus() {
   if (isPublishedWebRuntime()) {
     const afterClose = state.afterCloseSnapshotMeta;
     const pendingCount = Array.isArray(afterClose?.errors) ? afterClose.errors.length : 0;
+    const marketRows = publishedMarketCoverageRows();
+    const marketText = marketRows.map((row) => `${row.label} ${row.asOf || "待補"}`).join(" · ");
     container.textContent = afterClose?.asOf
-      ? `Web｜盤後 ${afterClose.asOf}${pendingCount ? ` · 待複核 ${pendingCount}` : ""}`
+      ? `Web｜盤後 ${marketText || afterClose.asOf}${pendingCount ? ` · 待複核 ${pendingCount}` : ""}`
       : "Web｜Actions 延遲快照";
     container.title = afterClose?.asOf
-      ? `公開網站已載入隱私清理盤後快照；${afterClose.asOf} 是整體最新資料日，各欄位仍須核對自己的來源日期與 fallback。${pendingCount ? `目前有 ${pendingCount} 項待複核。` : ""}同來源快照由 GitHub Actions 產生，可能因平台負載延遲。`
+      ? `公開網站已載入隱私清理盤後快照；${marketText || afterClose.asOf} 是四個盤後核心域的市場別最舊資料日，各欄位仍須核對自己的來源日期與 fallback。${pendingCount ? `目前有 ${pendingCount} 項待複核。` : ""}同來源快照由 GitHub Actions 產生，可能因平台負載延遲。`
       : "公開網站不直接跨站抓資料；同來源快照由 GitHub Actions 產生，可能因平台負載延遲。";
     return;
   }
@@ -44693,7 +43998,11 @@ function renderActiveTab(tab = state.activeTab || "market") {
       renderSection("量化篩選", renderScreener, "screenerTable");
     } else if (active === "report") {
       renderSection("個股下拉", renderStockSelect);
-      renderSection("個股研究", renderReport, "reportContent");
+      renderSection("個股透視", () => globalThis.TwStockInsightController?.renderTab(), "stockInsight");
+      // Legacy report 原本的 24 張卡片只在展開時才計算，避免每次開頁都重跑回測
+      if ($("legacyReport")?.open) renderSection("個股研究", renderReport, "reportContent");
+    } else if (active === "watch") {
+      renderSection("我的追蹤", () => globalThis.TwStockInsightController?.renderWatchTab(), "stockWatch");
     } else if (active === "revenue") {
       renderSection("個股營收", renderRevenueLinksTab, "revenueContent");
     } else if (active === "technical") {
@@ -45161,30 +44470,6 @@ function exportFinancialCsv() {
   }
   downloadCsv(csvRows, `金融股研究框架_${dateKeyInTaipei()}.csv`);
   setStatus(`已匯出金融股研究框架 CSV（${rows.length} 檔）`, "good");
-}
-
-function exportBacktestCsv() {
-  const cache = state.watchlistBacktest;
-  if (!cache?.results?.length) {
-    setStatus("尚無回測結果可匯出", "warn");
-    return;
-  }
-  const rows = [["排名", "代碼", "名稱", "樣本", "勝率%", "平均R", "平均報酬%", "最大回撤%", "綜合分"]];
-  cache.results.forEach((r, idx) => {
-    rows.push([
-      idx + 1,
-      r.code,
-      r.name,
-      r.count,
-      (r.winRate * 100).toFixed(2),
-      r.avgR.toFixed(3),
-      (r.avgPnl * 100).toFixed(2),
-      (r.maxDD * 100).toFixed(2),
-      r.score.toFixed(4)
-    ]);
-  });
-  downloadCsv(rows, `回測排名_${dateKeyInTaipei()}.csv`);
-  setStatus(`已匯出回測 CSV（${cache.results.length} 檔）`, "good");
 }
 
 function exportSnapshots() {
@@ -46161,27 +45446,6 @@ function bindEvents() {
       return;
     }
     // ─── v7.8 事件接線 ─────────────────────────────────────────────────────────
-    const watchlistBtBtn = event.target.closest("#runWatchlistBacktestBtn");
-    if (watchlistBtBtn) {
-      setBusy(true, "執行全市場回測中...");
-      runWatchlistBacktest()
-        .then((results) => {
-          state.watchlistBacktest = { results, runAt: new Date().toISOString(), opts: null };
-          persistStateSilently("全市場回測");
-          render();
-          setBusy(false);
-          setStatus(`全市場回測完成：${results.length} 檔`, "good");
-        })
-        .catch((err) => {
-          setBusy(false);
-          setStatus(`全市場回測失敗：${err?.message || err}`, "error");
-        });
-      return;
-    }
-    if (event.target.closest("#exportBacktestCsvBtn")) {
-      exportBacktestCsv();
-      return;
-    }
     if (event.target.closest("#exportHoldingsCsvBtn")) {
       exportHoldingsCsv();
       return;
@@ -46472,14 +45736,6 @@ function bindEvents() {
     if (!card || !card.closest("#screenerTable")) return;
     state.selectedCode = card.dataset.actionStockCode;
     persistStateSilently("今日行動清單選股");
-    navigateToTab("report");
-  });
-
-  document.addEventListener("click", (e) => {
-    const card = e.target.closest("[data-analyst-win-rate-panel] [data-stock-code]");
-    if (!card) return;
-    state.selectedCode = card.dataset.stockCode;
-    persistStateSilently("勝率研究候選選股");
     navigateToTab("report");
   });
 
@@ -46847,7 +46103,20 @@ async function init() {
   bindAfterCloseSyncRuntime();
   bindPublishedSnapshotRefresh();
   // v21：每次開啟都先進「作戰首頁」——第一屏是速覽（盤中狀態、大盤 / 期貨 / 美股、持股漲跌與今日事件）
-  state.activeTab = "market";
+  // v23：新畫面的「舊版工具」用 ?tab= 直接開到指定分頁
+  const newAppLink = document.querySelector("#newAppLink"); // 新畫面要跨站抓資料，只有外掛能用
+  if (newAppLink && isPublishedWebRuntime()) {
+    const note = document.createElement("span");
+    note.className = "tab-link";
+    note.id = "webHomeNotice";
+    note.textContent = "新版首頁僅限外掛（需跨站讀取財報）";
+    newAppLink.parentElement.append(note);
+    newAppLink.remove();
+  } else if (newAppLink) {
+    newAppLink.hidden = false;
+  }
+  const requestedTab = typeof location !== "undefined" ? new URLSearchParams(location.search).get("tab") : "";
+  state.activeTab = requestedTab && document.querySelector(`[data-tab-target="${CSS.escape(requestedTab)}"]`) ? requestedTab : "market";
   _startupRenderedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
   render({ immediate: true });
   if (typeof window !== "undefined") {

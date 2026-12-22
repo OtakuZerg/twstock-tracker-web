@@ -1,11 +1,5 @@
 "use strict";
 
-try {
-  importScripts("analysis_frameworks.js");
-} catch (_) {
-  // The main thread keeps a fallback scorer when worker imports are unavailable.
-}
-
 self.addEventListener("message", (event) => {
   const message = event.data || {};
   const id = message.id;
@@ -42,27 +36,6 @@ self.addEventListener("message", (event) => {
           start,
           shown: Math.max(0, Math.min(rows.length, end) - Math.min(rows.length, start)),
           end: Math.min(rows.length, end)
-        }
-      });
-      return;
-    }
-    if (message.type === "analystWinRateBatch") {
-      const rows = Array.isArray(message.payload?.rows) ? message.payload.rows : [];
-      const limit = Math.max(0, Number(message.payload?.limit) || 0);
-      const scorer = self.TwStockAnalysisFrameworks?.scoreAnalystWinRateBatch;
-      if (typeof scorer !== "function") throw new Error("Analysis framework unavailable in worker");
-      const scored = scorer(rows, {
-        limit,
-        calibrations: message.payload?.calibrations || null
-      });
-      self.postMessage({
-        id,
-        ok: true,
-        value: {
-          rows: scored,
-          total: rows.length,
-          shown: scored.length,
-          methodVersion: self.TwStockAnalysisFrameworks.version
         }
       });
       return;

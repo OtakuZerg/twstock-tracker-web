@@ -851,24 +851,89 @@ async function fetchMisTrackedQuotes(stocks, generatedAt, fetchLog) {
   return records;
 }
 
-function selectLatestTrackedQuotes(tableQuotes, misQuotes, errors = []) {
+function quoteDate(record) {
+  return String(record?.asOf || record?.sourceDate || "").slice(0, 10);
+}
+
+function positiveQuotePrice(record) {
+  const value = numberValue(record?.price);
+  return value !== null && value > 0 ? value : null;
+}
+
+function misQuoteCanRepresentClose(record) {
+  if (positiveQuotePrice(record) === null) return false;
+  const basis = String(record?.priceBasis || "").toLowerCase();
+  return basis !== "ask" && basis !== "bid";
+}
+
+function mergeOfficialCloseWithMis(table, mis) {
+  const selected = {
+    ...(mis || {}),
+    ...table,
+    source: table.source,
+    sourceKind: table.sourceKind || "official",
+    sourceTier: table.sourceTier || "Tier 1",
+    sourceDate: table.sourceDate || table.asOf,
+    asOf: table.asOf || table.sourceDate,
+    fetchedAt: table.fetchedAt,
+    capturedAt: table.capturedAt || table.fetchedAt,
+    fallbackUsed: false,
+    confidence: table.confidence || "high",
+    priceBasis: "official-close",
+    priceBasisLabel: "官方日表收盤價",
+    intradayCrossCheck: mis ? {
+      source: mis.source || "TWSE MIS tracked batch",
+      asOf: mis.asOf || mis.sourceDate || null,
+      sourceTime: mis.sourceTime || null,
+      price: numberValue(mis.price),
+      priceBasis: mis.priceBasis || null
+    } : null
+  };
+  delete selected.sourceConflict;
+  delete selected.crossCheck;
+  return selected;
+}
+
+export function selectLatestTrackedQuotes(tableQuotes, misQuotes, errors = []) {
   const selected = {};
   const codes = new Set([...Object.keys(tableQuotes || {}), ...Object.keys(misQuotes || {})]);
   for (const code of codes) {
     const table = tableQuotes?.[code] || null;
     const mis = misQuotes?.[code] || null;
+    const tablePrice = positiveQuotePrice(table);
+    const misPriceRaw = numberValue(mis?.price);
+    const tableUsable = Boolean(table && tablePrice !== null);
+    const misUsableAsClose = Boolean(mis && misQuoteCanRepresentClose(mis));
+    const tableAsOf = quoteDate(table);
+    const misAsOf = quoteDate(mis);
     let conflict = null;
-    if (table && mis && table.asOf && table.asOf === mis.asOf) {
-      const tablePrice = numberValue(table.price);
-      const misPrice = numberValue(mis.price);
-      if (tablePrice !== null && misPrice !== null && Math.abs(tablePrice - misPrice) / Math.max(1, Math.abs(tablePrice)) > 0.01) {
-        errors.push(`${code} 收盤待複核：官方日表 ${tablePrice} vs MIS ${misPrice}`);
-        conflict = { tablePrice, misPrice, asOf: table.asOf, sources: [table.source, mis.source] };
+    if (table && mis && tableAsOf && tableAsOf === misAsOf && tablePrice !== null && misPriceRaw !== null) {
+      if (Math.abs(tablePrice - misPriceRaw) / Math.max(1, Math.abs(tablePrice)) > 0.01) {
+        errors.push(`${code} 收盤待複核：官方日表 ${tablePrice} vs MIS ${misPriceRaw}`);
+        conflict = { tablePrice, misPrice: misPriceRaw, asOf: tableAsOf, sources: [table.source, mis.source], selected: "official-close" };
       }
     }
-    if (!table) selected[code] = mis;
-    else if (!mis) selected[code] = table;
-    else selected[code] = String(mis.asOf || "") >= String(table.asOf || "") ? mis : table;
+
+    if (tableUsable && (!mis || tableAsOf >= misAsOf || !misUsableAsClose)) {
+      selected[code] = mergeOfficialCloseWithMis(table, mis);
+    } else if (misUsableAsClose && (!tableUsable || misAsOf > tableAsOf)) {
+      selected[code] = {
+        ...mis,
+        fallbackUsed: true,
+        confidence: mis.confidence === "low" ? "low" : "medium",
+        verificationStatus: "awaiting-official-close",
+        verificationNote: table ? `官方日表 ${tableAsOf || "日期待補"} 落後 MIS ${misAsOf || "日期待補"}` : "官方日表缺值；暫用 MIS 成交價"
+      };
+    } else if (tableUsable) {
+      selected[code] = mergeOfficialCloseWithMis(table, mis);
+    } else {
+      const reason = mis
+        ? `MIS 僅有${mis.priceBasisLabel || mis.priceBasis || "非成交"} ${misPriceRaw ?? "缺值"}`
+        : "官方日表與 MIS 均缺值";
+      errors.push(`${code} 收盤缺口：${reason}，未寫入正式 close`);
+      continue;
+    }
+
     if (selected[code] && table?.marketSuffix) selected[code] = { ...selected[code], marketSuffix: table.marketSuffix };
     if (conflict) selected[code] = { ...selected[code], sourceConflict: true, crossCheck: conflict, confidence: "low" };
   }
@@ -884,22 +949,25 @@ function mergeKlineRows(previousRows, incomingRows, limit = 140) {
   return [...byDate.values()].sort((left, right) => String(left.date).localeCompare(String(right.date))).slice(-limit);
 }
 
-function officialQuoteAsKline(quote, generatedAt) {
-  if (!quote?.asOf || numberValue(quote.price) === null) return null;
+export function officialQuoteAsKline(quote, generatedAt) {
+  const close = positiveQuotePrice(quote);
+  const basis = String(quote?.priceBasis || "").toLowerCase();
+  if (!quote?.asOf || close === null || basis === "ask" || basis === "bid") return null;
   return normalizedProvenance({
     date: quote.asOf,
-    open: numberValue(quote.open) ?? numberValue(quote.price),
-    high: numberValue(quote.high) ?? numberValue(quote.price),
-    low: numberValue(quote.low) ?? numberValue(quote.price),
-    close: numberValue(quote.price),
+    open: numberValue(quote.open) ?? close,
+    high: numberValue(quote.high) ?? close,
+    low: numberValue(quote.low) ?? close,
+    close,
     volume: numberValue(quote.volume) ?? 0,
     turnover: numberValue(quote.turnover),
     source: quote.source,
     sourceTier: quote.sourceTier,
     asOf: quote.asOf,
     fetchedAt: generatedAt,
-    fallbackUsed: false,
-    confidence: "high"
+    fallbackUsed: quote.fallbackUsed === true,
+    confidence: quote.confidence || "high",
+    sourceConflict: quote.sourceConflict === true
   }, {});
 }
 
@@ -1048,6 +1116,39 @@ function domainPayload(id, records, generatedAt, defaults = {}) {
   };
 }
 
+function domainRecordDate(record) {
+  const row = Array.isArray(record) ? record.at(-1) : record;
+  return String(row?.asOf || row?.sourceDate || row?.date || "").slice(0, 10);
+}
+
+export function marketCoverageForDomain(records, stocks, expectedAsOf, options = {}) {
+  const sourceRecords = records && typeof records === "object" && !Array.isArray(records) ? records : {};
+  const eligibleStocks = (Array.isArray(stocks) ? stocks : []).filter((stock) => {
+    if (options.fourDigitOnly === true && !/^\d{4}$/.test(String(stock?.code || ""))) return false;
+    return Boolean(stock?.code);
+  });
+  return Object.fromEntries([
+    ["TW", "TWSE"],
+    ["TWO", "TPEx"]
+  ].map(([suffix, label]) => {
+    const targets = eligibleStocks.filter((stock) => (stock.suffix === "TWO" ? "TWO" : "TW") === suffix);
+    const rows = targets.map((stock) => sourceRecords[stock.code]).filter(Boolean);
+    const dates = rows.map(domainRecordDate).filter(Boolean).sort();
+    const freshCount = rows.filter((record) => domainRecordDate(record) === expectedAsOf).length;
+    return [suffix, {
+      id: suffix,
+      label,
+      asOf: dates.at(-1) || null,
+      expectedAsOf: expectedAsOf || null,
+      count: rows.length,
+      freshCount,
+      targetCount: targets.length,
+      missingCount: Math.max(0, targets.length - rows.length),
+      staleCount: Math.max(0, rows.length - freshCount)
+    }];
+  }));
+}
+
 function previousDomainRecords(previous, id) {
   const value = previous?.domains?.[id]?.records;
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -1178,11 +1279,11 @@ async function buildAfterCloseSnapshot(previous, generatedAt, fetchLog, options 
   for (const id of ["quotes", "klines", "institutional", "margin", "valuations"]) {
     const domain = domains[id];
     domain.freshCount = Object.values(domain.records).filter((record) => {
-      const row = Array.isArray(record) ? record.at(-1) : record;
-      return String(row?.asOf || row?.sourceDate || row?.date || "").slice(0, 10) === institutionalDate;
+      return domainRecordDate(record) === institutionalDate;
     }).length;
     domain.expectedAsOf = institutionalDate;
     domain.targetCount = id === "valuations" ? stocks.filter((stock) => /^\d{4}$/.test(stock.code)).length : stocks.length;
+    domain.marketCoverage = marketCoverageForDomain(domain.records, stocks, institutionalDate, { fourDigitOnly: id === "valuations" });
     domain.fallbackUsed = domain.fallbackUsed || domain.freshCount < domain.targetCount;
   }
   domains.revenue.targetCount = stocks.filter((stock) => /^\d{4}$/.test(stock.code)).length;

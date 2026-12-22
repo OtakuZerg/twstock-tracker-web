@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "delivery": {
     "mode": "bundled-fallback",
-    "generatedAt": "2026-09-26T15:50:45.354Z",
+    "generatedAt": "2026-12-22T15:54:16.222Z",
     "scheduleMinutes": 0,
     "freshSources": [],
     "note": "版本附帶的隱私清理備援快照；公開站部署後改由 GitHub Actions 定時產生延遲行情。"
@@ -11,7 +11,7 @@
     "errors": [],
     "delivery": {
       "mode": "bundled-fallback",
-      "generatedAt": "2026-09-26T15:50:45.354Z",
+      "generatedAt": "2026-12-22T15:54:16.222Z",
       "scheduleMinutes": 0,
       "freshSources": [],
       "note": "版本附帶的隱私清理備援快照；公開站部署後改由 GitHub Actions 定時產生延遲行情。"
@@ -19,7 +19,7 @@
   },
   "afterCloseSnapshot": {
     "schemaVersion": 2,
-    "generatedAt": "2026-09-26T15:50:45.354Z",
+    "generatedAt": "2026-12-22T15:54:16.222Z",
     "attemptedDate": null,
     "attemptCount": 0,
     "asOf": "2026-05-12",
@@ -2193,7 +2193,7 @@
     ],
     "delivery": {
       "mode": "bundled-fallback",
-      "generatedAt": "2026-09-26T15:50:45.354Z",
+      "generatedAt": "2026-12-22T15:54:16.222Z",
       "schedule": "replaced by GitHub Actions after-close snapshot after deployment",
       "privacy": "public research catalogue; no private membership, cost basis, alerts, or private research"
     },
@@ -2202,13 +2202,38 @@
         "schemaVersion": 2,
         "id": "quotes",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-09-26T15:50:45.354Z",
+        "fetchedAt": "2026-12-22T15:54:16.222Z",
         "source": "TWSE / TPEx / bundled quote cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 277,
+        "targetCount": 433,
+        "marketCoverage": {
+          "TW": {
+            "id": "TW",
+            "label": "TWSE",
+            "asOf": "2026-05-12",
+            "expectedAsOf": null,
+            "count": 208,
+            "freshCount": 0,
+            "targetCount": 292,
+            "missingCount": 84,
+            "staleCount": 208
+          },
+          "TWO": {
+            "id": "TWO",
+            "label": "TPEx",
+            "asOf": "2026-05-12",
+            "expectedAsOf": null,
+            "count": 69,
+            "freshCount": 0,
+            "targetCount": 141,
+            "missingCount": 72,
+            "staleCount": 69
+          }
+        },
         "records": {
           "1216": {
             "code": "1216",
@@ -9970,13 +9995,38 @@
         "schemaVersion": 2,
         "id": "klines",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-09-26T15:50:45.354Z",
+        "fetchedAt": "2026-12-22T15:54:16.222Z",
         "source": "TWSE / TPEx / Yahoo bundled daily-bar cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 7,
+        "targetCount": 433,
+        "marketCoverage": {
+          "TW": {
+            "id": "TW",
+            "label": "TWSE",
+            "asOf": "2026-05-12",
+            "expectedAsOf": null,
+            "count": 7,
+            "freshCount": 0,
+            "targetCount": 292,
+            "missingCount": 285,
+            "staleCount": 7
+          },
+          "TWO": {
+            "id": "TWO",
+            "label": "TPEx",
+            "asOf": null,
+            "expectedAsOf": null,
+            "count": 0,
+            "freshCount": 0,
+            "targetCount": 141,
+            "missingCount": 141,
+            "staleCount": 0
+          }
+        },
         "records": {
           "2301": {
             "encoding": "ohlcv-provenance-v1",
@@ -33475,13 +33525,38 @@
         "schemaVersion": 2,
         "id": "institutional",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-09-26T15:50:45.354Z",
+        "fetchedAt": "2026-12-22T15:54:16.222Z",
         "source": "TWSE T86 / TPEx bundled institutional cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 48,
+        "targetCount": 433,
+        "marketCoverage": {
+          "TW": {
+            "id": "TW",
+            "label": "TWSE",
+            "asOf": "2026-05-08",
+            "expectedAsOf": null,
+            "count": 41,
+            "freshCount": 0,
+            "targetCount": 292,
+            "missingCount": 251,
+            "staleCount": 41
+          },
+          "TWO": {
+            "id": "TWO",
+            "label": "TPEx",
+            "asOf": "2026-05-12",
+            "expectedAsOf": null,
+            "count": 7,
+            "freshCount": 0,
+            "targetCount": 141,
+            "missingCount": 134,
+            "staleCount": 7
+          }
+        },
         "records": {
           "1216": {
             "date": "2026/05/07",
@@ -38772,13 +38847,38 @@
         "schemaVersion": 2,
         "id": "margin",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-09-26T15:50:45.354Z",
+        "fetchedAt": "2026-12-22T15:54:16.222Z",
         "source": "TWSE / TPEx bundled margin cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 48,
+        "targetCount": 433,
+        "marketCoverage": {
+          "TW": {
+            "id": "TW",
+            "label": "TWSE",
+            "asOf": null,
+            "expectedAsOf": null,
+            "count": 41,
+            "freshCount": 0,
+            "targetCount": 292,
+            "missingCount": 251,
+            "staleCount": 41
+          },
+          "TWO": {
+            "id": "TWO",
+            "label": "TPEx",
+            "asOf": "2026-05-12",
+            "expectedAsOf": null,
+            "count": 7,
+            "freshCount": 0,
+            "targetCount": 141,
+            "missingCount": 134,
+            "staleCount": 7
+          }
+        },
         "records": {
           "1216": {
             "date": "",
@@ -39698,13 +39798,38 @@
         "schemaVersion": 2,
         "id": "valuations",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-09-26T15:50:45.354Z",
+        "fetchedAt": "2026-12-22T15:54:16.222Z",
         "source": "TWSE / TPEx official valuation cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 48,
+        "targetCount": 391,
+        "marketCoverage": {
+          "TW": {
+            "id": "TW",
+            "label": "TWSE",
+            "asOf": "2026-05-08",
+            "expectedAsOf": null,
+            "count": 40,
+            "freshCount": 0,
+            "targetCount": 255,
+            "missingCount": 215,
+            "staleCount": 40
+          },
+          "TWO": {
+            "id": "TWO",
+            "label": "TPEx",
+            "asOf": "2026-05-12",
+            "expectedAsOf": null,
+            "count": 8,
+            "freshCount": 0,
+            "targetCount": 136,
+            "missingCount": 128,
+            "staleCount": 8
+          }
+        },
         "records": {
           "1216": {
             "close": 73.2,
@@ -40672,13 +40797,15 @@
         "schemaVersion": 2,
         "id": "revenue",
         "asOf": null,
-        "fetchedAt": "2026-09-26T15:50:45.354Z",
+        "fetchedAt": "2026-12-22T15:54:16.222Z",
         "source": "MOPS monthly revenue cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "very-low",
         "freshCount": 0,
         "count": 0,
+        "targetCount": 391,
+        "marketCoverage": {},
         "records": {}
       }
     },
