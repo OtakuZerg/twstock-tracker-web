@@ -238,7 +238,7 @@
       const to = date.replace(/-/g, "");
       const from = `${Number(to.slice(0, 4)) - 1}${to.slice(4, 6)}01`;
       const lists = await Promise.all(RESET_TABLES.map(async (url) => {
-        try { return parseResets(JSON.parse(await C.getText(url(from, to), new URL(url(from, to)).hostname, { timeoutMs: 60000 }))); } catch (error) { console.warn("share reset table unavailable", error?.message); return null; }
+        try { return parseResets(JSON.parse(await C.getText(url(from, to), new URL(url(from, to)).hostname, { timeoutMs: 60000 }))); } catch (error) { console.info("share reset table unavailable", error?.message); return null; }
       }));
       resetGaps = [["上市", lists.slice(0, 2)], ["上櫃", lists.slice(2)]].filter(([, pair]) => pair.some((rows) => !rows)).map(([name]) => name);
       if (lists.every((rows) => !rows)) return;

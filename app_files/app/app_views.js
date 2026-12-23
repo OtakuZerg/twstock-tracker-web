@@ -158,7 +158,7 @@
   function freshLine(status, message = "") {
     const waiting = status.items.filter((item) => item.state === "wait");
     const parts = [status.close ? `收盤資料到 ${dateText(status.close)}` : "正在抓第一批資料", status.quoteTime ? `盤中價到 ${status.quoteTime.slice(5, 16).replace("-", "/")}` : "", status.checkedAt ? `${clock(status.checkedAt)} 檢查過` : "",
-      status.busy ? "正在更新" : status.late.length ? `${status.late.length} 項沒更新到` : waiting.length ? `${waiting.length} 項等官方公布` : "都是最新的"].filter(Boolean);
+      status.offline && !status.busy ? "目前沒有網路，先顯示上次的資料，連上後自動更新" : status.busy ? "正在更新" : status.late.length ? `${status.late.length} 項沒更新到` : waiting.length ? `${waiting.length} 項等官方公布` : "都是最新的"].filter(Boolean);
     return `<p role="status">${esc(message || parts.join("・"))}　<a href="#data">更新狀態</a></p><button type="button" data-sync>立即更新</button>`;
   }
 

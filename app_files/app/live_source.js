@@ -49,6 +49,8 @@
   let log = {}; // 每種資料上次成功的時間與這次的錯誤
   let checkedAt = 0;
   let forcedAt = 0;
+  let offline = false; // 這台電腦沒有網路
+  const recovery = new Map(); // 斷線後排定的補抓
   const inflight = new Map(); // 各來源各跑各的，一個慢不拖住其他
   let liveIndex = {};
   let running = null;
@@ -242,7 +244,7 @@
             if (!last) { retries.push(() => load(true)); return; }
             if (market === "tpex") refused += 1;
             failed.add(id);
-            console.warn("market table unavailable", id, key, error?.message);
+            console.info("market table unavailable", id, key, error?.message);
           }
           pending -= 1;
           tell();
@@ -339,7 +341,7 @@
       let useBackup = Boolean(globalThis.TwStockWebEnv); // 手機讀不到 Yahoo 時改用 FinMind；額度用完就停，不逐檔再試
       await runQueue(missing.map((code) => async () => {
         const suffix = by.get(code).market === "上櫃" ? "TWO" : "TW";
-        const text = await C.getText(`https://query1.finance.yahoo.com/v8/finance/chart/${code}.${suffix}?range=2y&interval=1d&events=div%2Csplit`, "yahoo", { expectedType: "json" }).catch((error) => { console.warn("daily prices unavailable", code, error?.message); return ""; });
+        const text = await C.getText(`https://query1.finance.yahoo.com/v8/finance/chart/${code}.${suffix}?range=2y&interval=1d&events=div%2Csplit`, "yahoo", { expectedType: "json" }).catch((error) => { console.info("daily prices unavailable", code, error?.message); return ""; });
         const parsed = text ? I.parseYahooChart(text) : { rows: useBackup ? await C.finmindPrices(code).then((saved) => saved.rows, (error) => { useBackup = !error.limited; return []; }) : [] };
         // 盤中 Yahoo 會附上今天還沒收完的一筆，這裡只留到收盤資料那天
         const found = P.levelsFrom(withClose(code, parsed.rows.filter((row) => row.date <= date)));
@@ -375,7 +377,7 @@
     const missing = [];
     const label = { punish: "處置", notice: "注意", exright: "除權息", news: "重大訊息" };
     await Promise.all(sources.map(async ([kind, url, parse]) => {
-      try { items = [...parse(await C.getText(url, new URL(url).hostname, { expectedType: "json", timeoutMs: 60000 })), ...items]; } catch (error) { missing.push([url.startsWith(OPEN_OTC) ? "上櫃" : "上市", label[kind]]); console.warn("announcement table unavailable", url, error?.message); }
+      try { items = [...parse(await C.getText(url, new URL(url).hostname, { expectedType: "json", timeoutMs: 60000 })), ...items]; } catch (error) { missing.push([url.startsWith(OPEN_OTC) ? "上櫃" : "上市", label[kind]]); console.info("announcement table unavailable", url, error?.message); }
     }));
     items = E.current(items, today);
     eventsMissing = missing;
@@ -396,7 +398,7 @@
       note("holders", week.date ? "" : "表格沒有日期");
       if (week.date) holders = { at: Date.now(), weeks: [...holders.weeks.filter((item) => item.date !== week.date), week].sort((a, b) => a.date.localeCompare(b.date)).slice(-12) };
       await C.cacheSet("flow:holders", holders);
-    } catch (error) { note("holders", "集保網站沒有回應"); console.warn("shareholding table unavailable", error?.message); }
+    } catch (error) { note("holders", "集保網站沒有回應"); console.info("shareholding table unavailable", error?.message); }
     notify();
   }
 
@@ -463,7 +465,7 @@
       try {
         const quoted = F.parseSpark(await C.getText(`https://query1.finance.yahoo.com/v8/finance/spark?symbols=${batch.map(symbol).join(",")}&range=1d&interval=1d`, "yahoo", { expectedType: "json", timeoutMs: 8000 }));
         batch.forEach((stock) => { const quote = quoted.get(symbol(stock)); if (quote) found.set(stock.code, { ...quote, code: stock.code }); });
-      } catch (error) { lost += 1; if (error?.status === 429) { sparkRefused += 1; lost = 3; sparkPause = Date.now() + (sparkRefused > 1 ? 10 : 0.9) * MINUTE; } console.warn("batch quotes unavailable", error?.message); }
+      } catch (error) { lost += 1; if (error?.status === 429) { sparkRefused += 1; lost = 3; sparkPause = Date.now() + (sparkRefused > 1 ? 10 : 0.9) * MINUTE; } console.info("batch quotes unavailable", error?.message); }
     }), 1, 200);
     if (found.size) sparkRefused = 0;
     return found;
@@ -526,7 +528,7 @@
         const text = await C.getText(Q.misBatchUrl(batch.map(Q.misExchangeKey)), Q.DIRECT_QUOTE_HOST, { expectedType: "json", timeoutMs: 8000 });
         Q.parseMisBatch(text, batch).forEach((quote, code) => found.set(code, quote));
         await new Promise((resolve) => setTimeout(resolve, pause));
-      } catch (error) { broken = true; console.warn("intraday quotes unavailable", error?.message); }
+      } catch (error) { broken = true; console.info("intraday quotes unavailable", error?.message); }
     }
     return { found, broken };
   }
@@ -551,7 +553,7 @@
       const found = Q.parseMisIndices(text);
       if (filled(found)) { liveIndex = { ...liveIndex, ...found }; note("liveIndex"); }
     } catch (error) {
-      console.warn("intraday index unavailable", error?.message);
+      console.info("intraday index unavailable", error?.message);
       // 證交所沒回應時，加權指數改用 Yahoo；櫃買指數 Yahoo 沒有批次報價，先保留上次的
       const text = await C.getText("https://query1.finance.yahoo.com/v8/finance/spark?symbols=%5ETWII&range=1d&interval=1d", "yahoo", { expectedType: "json", timeoutMs: 8000 }).catch(() => "{}");
       const quote = F.parseSpark(text).get("^TWII");
@@ -592,7 +594,7 @@
     }
     if (Date.now() - checkedAt >= 10 * MINUTE) sync();
     clearTimeout(polling);
-    polling = setTimeout(tick, plan.poll ? plan.intervalMs : 10 * MINUTE);
+    polling = setTimeout(tick, offline ? MINUTE : plan.poll ? plan.intervalMs : 10 * MINUTE);
   }
 
   /* ---------- Keeping everything current 自動更新 ---------- */
@@ -600,11 +602,25 @@
   // 分頁看得到時每十分鐘檢查一次，各來源依自己的更新頻率決定要不要真的去抓；按「立即更新」則全部重新查
   function sync({ force = false, code = "" } = {}) {
     if (force && Date.now() - forcedAt < MINUTE) return Promise.resolve("剛剛更新過，請隔一分鐘再按。");
+    if (navigator.onLine === false) { offline = true; notify(); return Promise.resolve("沒有網路，連上後會自動更新。"); }
     if (force) forcedAt = Date.now();
     checkedAt = Date.now();
-    const start = (id, run) => {
+    offline = false;
+    const start = (id, run, forced = force) => {
       if (inflight.has(id)) return inflight.get(id);
-      const job = run({ force }).catch((error) => console.warn("update failed", id, error)).finally(() => { inflight.delete(id); C.cacheSet("flow:sync", { log }); notify(); });
+      const net = globalThis.TwStockNet;
+      const before = net?.gaps || 0;
+      const job = run({ force: forced }).catch((error) => console.warn("update failed", id, error)).finally(() => {
+        inflight.delete(id);
+        // 這一輪有缺是因為斷線，一分鐘後就補，不等平常的間隔；仍斷線就下一分鐘再試
+        if (net && net.gaps > before) {
+          offline = net.down();
+          clearTimeout(recovery.get(id));
+          recovery.set(id, setTimeout(() => { if (!document.hidden && navigator.onLine) start(id, run, true); else checkedAt = 0; }, MINUTE));
+        }
+        C.cacheSet("flow:sync", { log });
+        notify();
+      });
       inflight.set(id, job);
       return job;
     };
@@ -652,7 +668,7 @@
       { off: alone && !themes.size, name: "產業與題材分類", rule: "每 30 天檢查，很少變動", ...of("themes") },
       { name: "公司 5+5 介紹", rule: "查證後人工整理，隨外掛改版更新", manual: true }
     ];
-    return { ...D.summarize(items), checkedAt, busy: inflight.size > 0, blocked: Date.now() - forcedAt < MINUTE, close: snapshot?.date || "", quoteTime: latest || "" };
+    return { ...D.summarize(items), checkedAt, busy: inflight.size > 0, offline, blocked: Date.now() - forcedAt < MINUTE, close: snapshot?.date || "", quoteTime: latest || "" };
   }
 
   function watch(codes) {
@@ -665,6 +681,8 @@
     await C.ready;
     await loadPlans();
     document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+    addEventListener("online", () => { offline = false; checkedAt = 0; tick(); });
+    addEventListener("offline", () => { offline = true; notify(); });
     const past = await C.cacheGet("flow:sync");
     if (past) log = past.log || {};
     const [saved, line, own] = await Promise.all([C.cacheGet("flow:view"), C.cacheGet("flow:index"), C.cacheGet("flow:holdings")]);

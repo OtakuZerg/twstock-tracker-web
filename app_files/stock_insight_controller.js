@@ -274,7 +274,9 @@
           onProgress(jobs.length);
           await wait(BACKFILL_PAUSE);
         } catch (error) {
-          console.warn("fundamentals backfill paused", job.id, error?.message);
+          console.info("fundamentals backfill paused", job.id, error?.message);
+          // 自己斷線不算被網站拒絕，一分鐘後從同一張表接著做
+          if (error?.network && globalScope.TwStockNet?.down()) { await wait(60 * 1000); continue; }
           refused += 1;
           if (refused > 1) {
             state.pausedAt = Date.now();
@@ -318,11 +320,11 @@
           const text = await getText(url, new URL(url).hostname, { timeoutMs: 60000 });
           I.parseOfficialIncome(text).forEach((row) => { result.rows[row.code] = row; });
           await addFundamentals(JSON.parse(text), "income");
-        } catch (error) { result.failures.push(url); console.warn("official income statement unavailable", url, error?.message); }
+        } catch (error) { result.failures.push(url); console.info("official income statement unavailable", url, error?.message); }
       }));
       await Promise.all(urls.map(async (url) => {
         const from = url.replace("t187ap06", "t187ap07");
-        try { await addFundamentals(JSON.parse(await getText(from, new URL(from).hostname, { timeoutMs: 60000 })), "balance"); } catch (error) { result.failures.push(from); console.warn("official balance sheet unavailable", from, error?.message); }
+        try { await addFundamentals(JSON.parse(await getText(from, new URL(from).hostname, { timeoutMs: 60000 })), "balance"); } catch (error) { result.failures.push(from); console.info("official balance sheet unavailable", from, error?.message); }
       }));
       // 已發行股數：算市值、企業價值與自由現金流殖利率
       await Promise.all(["https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"].map(async (url) => {
@@ -331,7 +333,7 @@
             const shares = I.num(row["已發行普通股數或TDR原股發行股數"] ?? row.IssueShares);
             if (shares > 0) result.shares[row["公司代號"] || row.SecuritiesCompanyCode] = shares;
           });
-        } catch (error) { result.failures.push(url); console.warn("issued shares unavailable", url, error?.message); }
+        } catch (error) { result.failures.push(url); console.info("issued shares unavailable", url, error?.message); }
       }));
       view.official = result;
       if (Object.keys(result.rows).length) await cacheSet("official", result);
