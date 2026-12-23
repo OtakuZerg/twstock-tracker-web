@@ -42,7 +42,7 @@
       const names = ["公司代號", "已發行普通股數或TDR原股發行股數", "SecuritiesCompanyCode", "IssueShares"];
       return rows.map((row) => Object.fromEntries(names.filter((name) => name in row).map((name) => [name, row[name]])));
     }
-    return /tpex_mainboard|tpex_3insti/.test(url) ? rows.filter((row) => isListed(row.SecuritiesCompanyCode)) : rows;
+    return /tpex_mainboard|tpex_3insti_daily/.test(url) ? rows.filter((row) => isListed(row.SecuritiesCompanyCode)) : rows;
   }
 
   // 當天沒有處置股時，空表就是答案；其他表是空的代表還沒公布
@@ -56,6 +56,8 @@
     flows: { from: `${OPEN_OTC}/tpex_3insti_daily_trading`, to: (key) => `${TPEX}/insti/dailyTrade?type=Daily&sect=EW&date=${slash(key)}&response=json`, title: "三大法人買賣明細資訊", width: 24, cells: { 0: "SecuritiesCompanyCode", 1: "CompanyName", 10: "ForeignInvestorsInclude MainlandAreaInvestors-Difference", 13: "SecuritiesInvestmentTrustCompanies-Difference", 22: "Dealers-Difference" } },
     margin: { from: `${OPEN_OTC}/tpex_mainboard_margin_balance`, to: (key) => `${TPEX}/margin/balance?date=${slash(key)}&response=json`, title: "融資融券餘額", width: 20, cells: { 0: "SecuritiesCompanyCode", 1: "CompanyName", 6: "MarginPurchaseBalance" } }
   };
+
+  OTC.totals = { from: `${OPEN_OTC}/tpex_3insti_summary`, to: (key) => `${TPEX}/insti/summary?type=Daily&date=${slash(key)}&response=json`, title: "三大法人買賣金額彙總表", width: 4, cells: { 0: "Investor", 3: "Net" } };
 
   function otcTable(kind, rows) {
     const { title, width, cells } = OTC[kind];

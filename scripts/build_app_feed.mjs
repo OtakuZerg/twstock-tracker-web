@@ -109,7 +109,7 @@ export async function build(args, { now = Date.now, read = createReader({ deadli
     packs[id] = items;
   }));
 
-  // 上櫃每日表：三張表各自看自己的日期歸檔，日期對不上就不會混在同一天
+  // 上櫃每日表：每張表各自看自己的日期歸檔，日期對不上就不會混在同一天
   const saved = Object.keys(previous.packs || {}).filter((id) => id.startsWith("otc-"));
   await Promise.all(saved.map(async (id) => { packs[id] = await restore(id); }));
   let otcAt = previous.otcAt || 0;
@@ -121,7 +121,10 @@ export async function build(args, { now = Date.now, read = createReader({ deadli
       if (!/^20\d{6}$/.test(key)) continue;
       try {
         const id = `otc-${key}`;
-        packs[id] = { ...packs[id], [table.to(key)]: packs[id]?.[table.to(key)] || { at: now(), body: Feed.otcTable(kind, rows) } };
+        const body = Feed.otcTable(kind, rows);
+        const kept = packs[id]?.[table.to(key)];
+        // 法人表傍晚會修正：內容變了就換新，沒變就保留原本的時間
+        packs[id] = { ...packs[id], [table.to(key)]: kept && JSON.stringify(kept.body) === JSON.stringify(body) ? kept : { at: now(), body } };
         done += 1;
       } catch (error) { failures.push(`${table.from}：${error?.message || error}`); }
     }

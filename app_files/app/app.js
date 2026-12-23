@@ -35,6 +35,13 @@
     };
   }
 
+  // 籌碼、夜盤、美股：停在這一頁時每分鐘更新夜盤與美股
+  function showWorld() {
+    mark("#world");
+    draw.run = () => {};
+    main.innerHTML = V.world(data, source.world(), stocks);
+  }
+
   function showGroup(kind, name) {
     mark("#groups");
     const mine = data.mine.find((item) => item.name === name);
@@ -145,7 +152,8 @@
     const [kind, second, ...rest] = hash.split("-");
     screen = kind;
     // 第一次打開、資料還沒到就按選單：先說正在讀，資料到了會再畫一次
-    if (!data && /^(market|groups?|stock|compare)$/.test(kind)) { mark(kind === "market" ? "#market" : "#groups"); main.innerHTML = '<p role="status">第一次打開要先抓全市場資料，約需十幾秒。</p>'; draw.run = () => {}; return; }
+    source.watchWorld?.(kind === "world");
+    if (!data && /^(market|world|groups?|stock|compare)$/.test(kind)) { mark(kind === "market" || kind === "world" ? `#${kind}` : "#groups"); main.innerHTML = '<p role="status">第一次打開要先抓全市場資料，約需十幾秒。</p>'; draw.run = () => {}; return; }
     if (kind === "stock") showStock(second);
     else if (kind === "compare" && source.compare) showCompare(second, rest[0]);
     else if (kind === "group") showGroup(second, rest.join("-"));
@@ -153,6 +161,7 @@
     else if (kind === "chains" || kind === "chain") showChain(second, rest.join("-"));
     else if (kind === "tools") { mark("#tools"); main.innerHTML = V.tools(source.live); draw.run = () => {}; }
     else if (kind === "data" && source.status) { mark("#data"); draw.run = () => {}; paintFresh(); }
+    else if (kind === "world" && source.world) showWorld();
     else if (kind === "market") showMarket();
     else return;
     if (kind !== "stock") draw.run();
@@ -232,7 +241,7 @@
     data = now.data;
     stocks = new Map(now.rows.map((row) => [row.code, row]));
     const busy = main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select") || Boolean(document.querySelector("#importText")?.value); // 已貼上還沒送出的清單不能被重畫清掉
-    if (/^(market|group|groups|chain|chains)$/.test(screen) && !busy) route(true);
+    if (/^(market|world|group|groups|chain|chains)$/.test(screen) && !busy) route(true);
     if (screen === "stock" && stockDate && data.date > stockDate) { reloadStock(openCode()); return; }
     // 個股頁只換價格和試算，不整頁重畫
     const price = document.querySelector("#livePrice");

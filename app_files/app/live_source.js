@@ -33,6 +33,7 @@
     ["totals", "twse", (key) => `${TWSE}/fund/BFI82U?type=day&dayDate=${key}&response=json`, (json) => ({ rows: json?.data?.length ? F.parseMarketTotals(json, null) : {} })],
     ["twseMargin", "twse", (key) => `${TWSE}/marginTrading/MI_MARGN?date=${key}&selectType=ALL&response=json`, (json) => ({ rows: F.parseTwseMargin(json), total: F.parseMarketTotals(null, json).margin })],
     ["tpexInst", "tpex", (key) => `${TPEX}/insti/dailyTrade?type=Daily&sect=EW&date=${slash(key)}&response=json`, (json) => ({ rows: F.parseTpexInstitutional(json) })],
+    ["tpexTotals", "tpex", (key) => `${TPEX}/insti/summary?type=Daily&date=${slash(key)}&response=json`, (json) => ({ rows: F.parseOtcTotals(json) })],
     ["tpexQuotes", "tpex", (key) => `${TPEX}/afterTrading/dailyQuotes?type=EW&date=${slash(key)}&response=json`, (json) => ({ rows: F.parseTpexQuotes(json) })],
     ["tpexMargin", "tpex", (key) => `${TPEX}/margin/balance?date=${slash(key)}&response=json`, (json) => ({ rows: F.parseTpexMargin(json) })]
   ];
@@ -81,7 +82,7 @@
   function dayRecord(key) {
     const day = days.get(key) || {};
     const gaps = [day.twseInst ? "" : "上市", day.tpexInst ? "" : "上櫃"].filter(Boolean);
-    return { date: key, gaps, quotes: { ...day.twseQuotes?.rows, ...day.tpexQuotes?.rows }, institutional: { ...day.twseInst?.rows, ...day.tpexInst?.rows }, margins: { ...day.twseMargin?.rows, ...day.tpexMargin?.rows }, sectors: day.twseQuotes?.sectors, totals: day.totals?.rows, marginTotal: day.twseMargin?.total };
+    return { date: key, gaps, quotes: { ...day.twseQuotes?.rows, ...day.tpexQuotes?.rows }, institutional: { ...day.twseInst?.rows, ...day.tpexInst?.rows }, margins: { ...day.twseMargin?.rows, ...day.tpexMargin?.rows }, sectors: day.twseQuotes?.sectors, totals: day.totals?.rows, otc: day.tpexTotals?.rows, marginTotal: day.twseMargin?.total };
   }
 
   // 法人資料約下午四點後公布；公布前先用前一個完整交易日，並把日期標在畫面上
@@ -113,6 +114,109 @@
     tell();
   }
 
+  /* ---------- Index futures 台指期法人未平倉 ---------- */
+
+  let futures = {};
+  // 外掛先讀期交所，沒有當天資料或讀不到再用 FinMind；手機只能讀 FinMind。一次請求拿兩週
+  async function loadFutures({ force = false } = {}) {
+    if (!futures.days) { futures = (await C.cacheGet("flow:futures")) || { days: {} }; tell(); }
+    const session = Q.twSession();
+    const today = session.dateKey;
+    const weekday = ![0, 6].includes(new Date(`${today}T00:00:00Z`).getUTCDay());
+    const have = Object.keys(futures.days).sort().pop() || "";
+    const due = have < (index[index.length - 1]?.[0] || "") || (weekday && have < today);
+    if (!force && have && (!due || !D.isPublished("futures", today.replace(/-/g, ""), session) && have >= (index[index.length - 1]?.[0] || ""))) return;
+    if (!force && Date.now() - (futures.triedAt || 0) < 25 * MINUTE) return;
+    const since = new Date(Date.parse(`${today}T00:00:00Z`) - 14 * 24 * 60 * MINUTE).toISOString().slice(0, 10);
+    const day = (text) => encodeURIComponent(text.replace(/-/g, "/"));
+    const attempts = [
+      ...(globalThis.TwStockWebEnv ? [] : [["期交所", () => C.getText(`https://www.taifex.com.tw/cht/3/futContractsDateDown?queryStartDate=${day(since)}&queryEndDate=${day(today)}&commodityId=TXF`, "www.taifex.com.tw", { encoding: "big5", timeoutMs: 15000 }).then(F.parseFuturesCsv)]]),
+      ["FinMind", () => C.getText(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanFuturesInstitutionalInvestors&data_id=TX&start_date=${since}`, "finmind", { expectedType: "json" }).then((text) => F.parseFuturesRows(JSON.parse(text).data))]
+    ];
+    let got = false;
+    for (const [source, load] of attempts) {
+      const found = await load().catch((error) => { console.info("index futures unavailable", source, error?.message); return {}; });
+      if (!filled(found)) continue;
+      got = true;
+      futures = { ...futures, source, days: Object.fromEntries(Object.entries({ ...futures.days, ...found }).sort().slice(-10)) };
+      if (Object.keys(futures.days).pop() >= (index[index.length - 1]?.[0] || "")) break;
+    }
+    // 選擇權和期貨同一時間公布；少了它不影響期貨
+    const options = await C.getText(`https://api.finmindtrade.com/api/v4/data?dataset=TaiwanOptionInstitutionalInvestors&data_id=TXO&start_date=${since}`, "finmind", { expectedType: "json" }).then((text) => F.parseOptionRows(JSON.parse(text).data)).catch(() => ({}));
+    if (filled(options)) futures.options = Object.fromEntries(Object.entries(options).sort().slice(-2));
+    futures.triedAt = got ? Date.now() : 0; // 沒讀到就下一輪再試
+    note("futures", got ? "" : globalThis.TwStockWebEnv ? "FinMind 沒有回應" : "期交所與 FinMind 都沒有回應");
+    await C.cacheSet("flow:futures", futures);
+    tell();
+  }
+
+  /* ---------- Night session and US stocks 夜盤與美股 ---------- */
+
+  let world = {};
+  let worldTimer = 0;
+  const finmind = (dataset, id, since) => C.getText(`https://api.finmindtrade.com/api/v4/data?dataset=${dataset}&data_id=${encodeURIComponent(id)}&start_date=${since}`, "finmind", { expectedType: "json" }).then((text) => JSON.parse(text).data || []);
+
+  async function loadNight(since, force) {
+    let error = "";
+    if (!globalThis.TwStockWebEnv) {
+      try {
+        const text = await C.getText("https://mis.taifex.com.tw/futures/api/getQuoteList", "mis.taifex.com.tw", { method: "POST", body: JSON.stringify(Q.taifexQuoteListPayload("TXF", "1")), contentType: "application/json", expectedType: "json", timeoutMs: 10000 });
+        const quote = Q.parseTaifexQuoteList(text, { commodityId: "TXF" }, "1");
+        if (quote?.last > 0) world.night = { live: true, last: quote.last, change: quote.change, pct: quote.pct, high: quote.high, low: quote.low, volume: quote.volume, date: quote.sourceDate, time: quote.sourceTime, contract: quote.symbolId || "" };
+        else error = "期交所沒有夜盤報價";
+      } catch (problem) { error = "期交所沒有回應"; console.info("night session unavailable", problem?.message); }
+      if (!error) return "";
+    }
+    // 手機讀不到期交所：用 FinMind 的上一個夜盤收盤
+    if (force || Date.now() - (world.nightTried || 0) > 60 * MINUTE) {
+      world.nightTried = Date.now();
+      const saved = await finmind("TaiwanFuturesDaily", "TX", since).then(F.parseNightRows).catch(() => null);
+      if (saved) { world.lastNight = saved; if (!world.night || world.night.date < saved.date) world.night = null; }
+    }
+    return world.night || world.lastNight ? "" : error || "FinMind 沒有回應";
+  }
+
+  async function loadUs(since, force) {
+    const symbols = [...F.US.map((item) => item[0]), "TWD=X"];
+    const found = await C.getText(`https://query1.finance.yahoo.com/v8/finance/spark?symbols=${symbols.map(encodeURIComponent).join(",")}&range=5d&interval=1d`, "yahoo", { expectedType: "json", timeoutMs: 12000 }).then(F.parseUsSpark).catch((problem) => { console.info("US quotes unavailable", problem?.message); return {}; });
+    const { "TWD=X": rate, ...us } = found;
+    if (rate) world.rate = rate.price;
+    if (filled(us)) { world.us = { ...world.us, ...us }; world.usSource = "Yahoo"; world.usAt = Date.now(); return ""; }
+    // Yahoo 讀不到時用 FinMind 的收盤價；逐檔要，所以三小時最多一次
+    if (!force && Date.now() - (world.usTried || 0) < 3 * 60 * MINUTE) return filled(world.us) ? "" : "Yahoo 與 FinMind 都沒有回應";
+    world.usTried = Date.now();
+    const closes = {};
+    let stop = false;
+    await runQueue(F.US.map(([symbol]) => async () => {
+      if (stop) return;
+      const row = await finmind("USStockPrice", symbol, since).then(F.parseUsRows).catch(() => { stop = true; return null; });
+      if (row && !(world.us?.[symbol]?.date > row.date)) closes[symbol] = row;
+    }), 4, 100);
+    const rates = await finmind("TaiwanExchangeRate", "USD", since).catch(() => []);
+    const last = rates[rates.length - 1];
+    if (last?.spot_buy > 0) world.rate = (last.spot_buy + last.spot_sell) / 2;
+    if (filled(closes)) { world.us = { ...world.us, ...closes }; world.usSource = "FinMind 收盤價"; world.usAt = Date.now(); }
+    return filled(closes) ? "" : "Yahoo 與 FinMind 都沒有回應";
+  }
+
+  async function loadWorld({ force = false } = {}) {
+    if (!world.loaded) { world = { ...(await C.cacheGet("flow:world")), ...world, loaded: true }; tell(); }
+    const since = new Date(Date.now() - 10 * 24 * 60 * MINUTE).toISOString().slice(0, 10);
+    const [night, us] = await Promise.all([loadNight(since, force), loadUs(since, force)]);
+    note("night", night);
+    note("us", us);
+    await C.cacheSet("flow:world", world);
+    notify();
+  }
+
+  // 停在這一頁而且有市場在交易時，每分鐘更新；離開或都收盤就停
+  function watchWorld(on) {
+    clearInterval(worldTimer);
+    if (on) worldTimer = setInterval(() => { if (!document.hidden && !inflight.has("world") && navigator.onLine && (Q.taifexSession().phase === "night" && !globalThis.TwStockWebEnv || Q.usSession().isOpen)) { const job = loadWorld().catch(() => null).finally(() => inflight.delete("world")); inflight.set("world", job); } }, MINUTE);
+  }
+
+  const worldView = () => ({ ...world, us: world.us || {}, session: Q.taifexSession(), usSession: Q.usSession(), options: Object.entries(futures.options || {}).sort().map(([date, row]) => ({ date, ...row })), futuresSource: futures.source || "", errors: { night: log.night?.error, us: log.us?.error, futures: log.futures?.error }, phone: Boolean(globalThis.TwStockWebEnv) });
+
   function risksOf(line, date, stocks, complete) {
     const moved = complete ? stocks.filter((row) => Number.isFinite(row.pct5)) : [];
     return K.evaluate({
@@ -140,13 +244,13 @@
     const technical = I.buildTechnical(line.map(([day, open, high, low, close]) => ({ date: day, open, high, low, close, volume: 0 })));
     const by = new Map(rows.map((row) => [row.code, row]));
     let margin = null;
-    const totals = records.map((record) => { margin = record.marginTotal || margin; return { date: record.date, ...record.totals, margin }; });
+    const totals = records.map((record) => { margin = record.marginTotal || margin; return { date: record.date, ...record.totals, otc: record.otc || null, margin }; });
     // 手機沒接中繼時，上櫃只有網站開始整理那天以後的資料
     const otcDays = records.filter((record) => !record.gaps.includes("上櫃")).length;
     const growing = Boolean(globalThis.TwStockWebEnv && !globalThis.TwStockWebEnv.hasRelay() && otcDays && otcDays < records.length && days.get(last.date).tpexQuotes && !last.gaps.length);
     const late = [!growing && otcDays < records.length || !days.get(last.date).tpexQuotes ? "上櫃股票" : "", complete ? "" : "近 5 日的部分日期", filled(industries) ? "" : "產業分類", last.marginTotal ? "" : "當日融資"].filter(Boolean);
     return {
-      date, index: line, technical, totals, complete, daysRead: records.slice(-5).length, industries: F.buildIndustries(stocks, last.sectors, complete ? records[0].sectors : {}),
+      date, index: line, technical, totals, complete, futures: Object.entries(futures.days || {}).sort().slice(-2).map(([day, net]) => ({ date: day, ...net })), marginDate: last.marginTotal ? date : "", daysRead: records.slice(-5).length, industries: F.buildIndustries(stocks, last.sectors, complete ? records[0].sectors : {}),
       up: stocks.filter((row) => row.pct > 0).length, down: stocks.filter((row) => row.pct < 0).length,
       risks: risksOf(line, date, stocks, complete),
       note: [late.length ? `資料日期 ${date}。${late.join("、")}${pending ? "還在讀取，目前數字先不含這部分。" : "這次沒抓到，稍後會再試。"}` : "", growing ? `上櫃法人目前只有 ${otcDays} 天，近 5 日數字會每天補上。` : ""].join(""),
@@ -226,7 +330,8 @@
       const retries = [];
       let refused = 0; // 櫃買連續三次沒回應，這一輪先停，十分鐘後再試
       keys.slice().reverse().forEach((key) => TABLES.forEach(([id, market, url, parse]) => {
-        if (days.get(key)?.[id] || !D.isPublished(id, key, session)) return;
+        const saved = days.get(key)?.[id];
+        if ((saved && !D.needsRecheck(id, key, saved.at)) || !D.isPublished(id, key, session)) return;
         const load = async (last) => {
           try {
             if (market === "tpex" && refused >= 3) throw new Error("skipped this round");
@@ -242,7 +347,7 @@
             if (/Quotes$/.test(id)) { tell(); gradeMarket(); }
           } catch (error) {
             if (!last) { retries.push(() => load(true)); return; }
-            if (market === "tpex") refused += 1;
+            if (market === "tpex" && id !== "tpexTotals") refused += 1;
             failed.add(id);
             console.info("market table unavailable", id, key, error?.message);
           }
@@ -624,7 +729,7 @@
       inflight.set(id, job);
       return job;
     };
-    const jobs = [start("market", refresh), start("events", loadEvents), start("holders", loadHolders), start("risk", loadRiskInputs)];
+    const jobs = [start("market", refresh), start("events", loadEvents), start("holders", loadHolders), start("risk", loadRiskInputs), start("futures", loadFutures), start("world", loadWorld)];
     const first = [];
     if (force) first.push(start("quotes", updateQuotes));
     if (force && code) first.push(start("stock", () => C.loadBundle(code, { force: true })));
@@ -657,7 +762,10 @@
       { off: Boolean(phone && !phone.canQuote()), name: "盤中價、大盤指數、族群強弱", rule: "交易時段：持股與指數每分鐘，族群每三分鐘", date: latest || liveIndex.taiex?.sourceDate || (session.isQuoteWindow ? "" : "收盤後改用官方收盤價"), at: Math.max(of("quotes").at, of("strength").at, of("liveIndex").at), error: session.isQuoteWindow ? of("strength").error || of("quotes").error || of("liveIndex").error : "" },
       { name: "加權指數日線", rule: "每 30 分鐘檢查", date: index[index.length - 1]?.[0] || "", ...of("index") },
       daily("每日收盤行情", ["twseQuotes", "tpexQuotes"], "每個交易日約 15:00 後"),
-      daily("三大法人買賣超", ["totals", "twseInst", "tpexInst"], "每個交易日約 15:30 後"),
+      daily("三大法人買賣超", ["totals", "twseInst", "tpexInst"], "每個交易日約 15:30 後，18:00 後再核對一次"),
+      { name: "台指期法人未平倉", rule: "每個交易日約 15:00 後", date: Object.keys(futures.days || {}).sort().pop() || "", ...of("futures") },
+      { name: "台指期夜盤", rule: globalThis.TwStockWebEnv ? "手機只有上一個夜盤的收盤，每小時檢查" : "每 10 分鐘；停在籌碼夜盤頁時每分鐘", date: world.night?.date || world.lastNight?.date || "", ...of("night") },
+      { name: "美股權值股", rule: "每 10 分鐘；美股盤中停在籌碼夜盤頁時每分鐘", date: Object.values(world.us || {}).map((row) => row.date).sort().pop() || "", ...of("us") },
       daily("融資融券", ["twseMargin", "tpexMargin"], "每個交易日約 20:30 後"),
       { name: "本益比、淨值比、殖利率", rule: "每 4 小時檢查", date: newest(market?.valuations), at: market?.fetchedAt || 0, error: lost("本益比") },
       { name: "月營收", rule: "每 4 小時檢查，公司每月 10 日前公布", date: newestPeriod("revenue"), at: market?.fetchedAt || 0, error: lost("月營收") },
@@ -880,6 +988,7 @@
     // 產業鏈地圖要的原料：環節名單、月營收、本益比、3／6／12 個月前的收盤價
     chain: (id) => C.loadIndustry(id),
     chainFacts: () => ({ revenues: C.view.market?.revenues || {}, valuations: C.view.market?.valuations || {}, anchors: anchorDates().map((anchor) => ({ ...anchor, closes: anchors.get(anchor.date.replace(/-/g, "")) || null })) }),
+    world: worldView, watchWorld,
     live: true, status, sync, market, stock, compare, importList, removeList, analyze, setLine, savePlan, watch, themeCodes, item: (code) => itemFor(code, false), stocks: async () => rows,
     current: () => { const { rows: live, ...extra } = overlay(); return { data: snapshot && { ...snapshot, ...mine(), ...extra }, rows: live }; }, subscribe: (listener) => listeners.add(listener), refresh
   };

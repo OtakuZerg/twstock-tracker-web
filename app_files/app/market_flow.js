@@ -40,11 +40,101 @@
 
   function parseMarketTotals(institutional, margin) {
     const by = (pattern) => (institutional?.data || []).filter((row) => pattern.test(row[0])).reduce((sum, row) => sum + num(row[3]), 0);
-    const financing = (pick(margin, /信用交易統計/)?.data || []).find((row) => /融資金額/.test(row[0]));
+    const credit = pick(margin, /信用交易統計/)?.data || [];
+    const financing = credit.find((row) => /融資金額/.test(row[0]));
+    const shorts = credit.find((row) => /^融券/.test(row[0]));
     return {
       foreign: by(/^外資/), trust: by(/^投信/), dealer: by(/^自營商/),
-      margin: financing ? { balance: num(financing[5]) * 1000, change: (num(financing[5]) - num(financing[4])) * 1000 } : null
+      margin: financing ? { balance: num(financing[5]) * 1000, change: (num(financing[5]) - num(financing[4])) * 1000, ...(shorts ? { shorts: num(shorts[5]), shortsChange: num(shorts[5]) - num(shorts[4]) } : {}) } : null
     };
+  }
+
+  // Options 臺指選擇權：各身分買權、賣權的未平倉淨口數
+  function parseOptionRows(rows) {
+    const days = {};
+    (rows || []).forEach((row) => {
+      const role = roleOf(row.institutional_investors || "");
+      const side = /買/.test(row.call_put) ? "call" : /賣/.test(row.call_put) ? "put" : "";
+      if (!role || !side) return;
+      const day = days[row.date] ||= {};
+      day[role] = { ...day[role], [side]: row.long_open_interest_balance_volume - row.short_open_interest_balance_volume };
+    });
+    return Object.fromEntries(Object.entries(days).filter(([, day]) => ["foreign", "trust", "dealer"].every((role) => Number.isFinite(day[role]?.call) && Number.isFinite(day[role]?.put))));
+  }
+
+  // Night session 夜盤：同一天取成交量最大的合約（近月）。日期是歸屬的交易日，實際是前一晚 15:00 到當天 05:00
+  function parseNightRows(rows) {
+    const night = (rows || []).filter((row) => row.trading_session === "after_market" && row.volume > 0 && row.close > 0 && !String(row.contract_date).includes("/"));
+    const date = night.map((row) => row.date).sort().pop();
+    const row = night.filter((item) => item.date === date).sort((a, b) => b.volume - a.volume)[0];
+    return row ? { date, contract: String(row.contract_date), last: row.close, change: row.spread, pct: row.spread_per, high: row.max, low: row.min, volume: row.volume } : null;
+  }
+
+  // US stocks 對台股影響大的美股；備註只寫和台股的關係，不是推薦
+  const US = [
+    ["^SOX", "費城半導體指數", ""], ["^IXIC", "那斯達克指數", ""], ["^GSPC", "標普 500 指數", ""],
+    ["TSM", "台積電 ADR", "1 張 ADR 等於 5 股台積電"], ["NVDA", "輝達", "AI 晶片與伺服器供應鏈"], ["AVGO", "博通", "網通與客製化 AI 晶片"], ["AMD", "超微", "處理器與 AI 晶片"], ["MU", "美光", "記憶體"], ["ASML", "艾司摩爾", "晶圓廠設備"], ["QCOM", "高通", "手機晶片"], ["INTC", "英特爾", "處理器與晶圓代工"], ["UMC", "聯電 ADR", "1 張 ADR 等於 5 股聯電"],
+    ["AAPL", "蘋果", "手機與組裝供應鏈"], ["MSFT", "微軟", "雲端資本支出"], ["GOOGL", "Alphabet", "雲端資本支出"], ["AMZN", "亞馬遜", "雲端資本支出"], ["META", "Meta", "AI 資本支出"], ["ORCL", "甲骨文", "雲端資本支出"], ["TSLA", "特斯拉", "電動車供應鏈"]
+  ];
+
+  // 時間換成紐約日期。漲跌用最近兩個交易日的收盤自己算：Yahoo 附的「前收盤」2026-12-23 實測標普 500 會差一天
+  function parseUsSpark(text) {
+    const zone = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+    const found = {};
+    Object.values(JSON.parse(text) || {}).forEach((item) => {
+      const closes = new Map();
+      (item?.timestamp || []).forEach((stamp, at) => { if (item.close?.[at] > 0) closes.set(zone.format(new Date(stamp * 1000)), item.close[at]); });
+      const [before, last] = Array.from(closes).slice(-2);
+      if (last) found[item.symbol] = { price: last[1], pct: (last[1] / before[1] - 1) * 100, date: last[0] };
+    });
+    return found;
+  }
+
+  function parseUsRows(rows) {
+    const list = (rows || []).filter((row) => row.Close > 0).sort((a, b) => a.date.localeCompare(b.date));
+    const [before, last] = list.slice(-2);
+    return last ? { price: last.Close, pct: (last.Close / before.Close - 1) * 100, date: last.date } : null;
+  }
+
+  // ADR 換算成台股一股的價格，和台股收盤比
+  const adrGap = (adr, rate, close) => (adr > 0 && rate > 0 && close > 0 ? { value: adr * rate / 5, pct: (adr * rate / 5 / close - 1) * 100 } : null);
+
+  // Market-wide OTC totals 上櫃三大法人買賣金額（元）：只取三個小計，不把細項重複加進去
+  function parseOtcTotals(json) {
+    const list = (pick(json, /三大法人買賣金額彙總/)?.data || []).map((row) => [String(row[0]).trim(), num(row[3])]);
+    const of = (name) => list.find(([label]) => label === name)?.[1] ?? null;
+    const found = { foreign: of("外資及陸資合計"), trust: of("投信"), dealer: of("自營商合計") };
+    return Object.values(found).every(Number.isFinite) ? found : {};
+  }
+
+  const roleOf = (name) => (/外資/.test(name) ? "foreign" : /投信/.test(name) ? "trust" : /自營/.test(name) ? "dealer" : "");
+  const onlyFull = (days) => Object.fromEntries(Object.entries(days).filter(([, row]) => ["foreign", "trust", "dealer"].every((role) => Number.isFinite(row[role]))));
+
+  // Index futures 台指期（大台）三大法人未平倉淨口數，依日期整理；欄位照表頭找，期交所改版就當作沒有資料
+  function parseFuturesCsv(text) {
+    const lines = String(text || "").split(/\r?\n/).filter((line) => line.trim()).map((line) => (line.match(/("[^"]*"|[^,]*)(,|$)/g) || []).map((cell) => cell.replace(/,$/, "").replace(/^"|"$/g, "").trim()));
+    const head = lines.findIndex((cells) => cells.some((cell) => /身[份分]別/.test(cell)));
+    if (head < 0) return {};
+    const at = (pattern) => lines[head].findIndex((cell) => pattern.test(cell.replace(/\s/g, "")));
+    const [day, who, long, short] = [at(/日期/), at(/身[份分]別/), at(/^多方未平倉口數/), at(/^空方未平倉口數/)];
+    if ([day, who, long, short].some((index) => index < 0)) return {};
+    const days = {};
+    lines.slice(head + 1).forEach((cells) => {
+      const date = String(cells[day] || "").replace(/\//g, "-");
+      const role = roleOf(cells[who] || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !role || num(cells[long]) === null || num(cells[short]) === null) return;
+      days[date] = { ...days[date], [role]: num(cells[long]) - num(cells[short]) };
+    });
+    return onlyFull(days);
+  }
+
+  function parseFuturesRows(rows) {
+    const days = {};
+    (rows || []).forEach((row) => {
+      const role = roleOf(row.institutional_investors || "");
+      if (role) days[row.date] = { ...days[row.date], [role]: row.long_open_interest_balance_volume - row.short_open_interest_balance_volume };
+    });
+    return onlyFull(days);
   }
 
   // Official sector indices 證交所類股指數：依市值加權，比自己平均個股更能代表產業走勢（只含上市）
@@ -205,7 +295,7 @@
 
   globalScope.TwStockMarketFlow = {
     parseSpark, leadersOf, strength,
-    parseTwseInstitutional, parseTpexInstitutional, parseTwseQuotes, parseTpexQuotes, parseTwseMargin, parseTpexMargin, parseMarketTotals, parseSectorIndices,
+    parseTwseInstitutional, parseTpexInstitutional, parseTwseQuotes, parseTpexQuotes, parseTwseMargin, parseTpexMargin, parseMarketTotals, parseOtcTotals, parseFuturesCsv, parseFuturesRows, parseOptionRows, parseNightRows, parseUsSpark, parseUsRows, adrGap, US, parseSectorIndices,
     buildStocks, summarize, buildIndustries, treemap
   };
 })(typeof globalThis !== "undefined" ? globalThis : self);

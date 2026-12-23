@@ -202,26 +202,119 @@
   // 每日表還沒讀齊時寫出實際天數，不把兩三天的合計說成五天
   const span = (data) => (data.complete === false ? `目前讀到的 ${data.daysRead} 天` : "近 5 日");
 
+  /* ---------- Institutional flows 大盤法人籌碼 ---------- */
+
+  const ROLES = [["foreign", "外資"], ["trust", "投信"], ["dealer", "自營商"]];
+
+  // 上市與上櫃都讀到才相加；缺上櫃時只講上市，不把一半說成全部
+  function flowsOf(data) {
+    const today = data.totals[data.totals.length - 1];
+    const week = data.totals.slice(-5);
+    const both = Boolean(today.otc);
+    const bothWeek = both && week.every((row) => row.otc);
+    const all = (read) => ROLES.reduce((sum, [role]) => sum + read(role), 0);
+    const listed = (role) => today[role];
+    const otc = (role) => (both ? today.otc[role] : null);
+    const total = (role) => today[role] + (both ? today.otc[role] : 0);
+    const five = (role) => week.reduce((sum, row) => sum + row[role] + (bothWeek ? row.otc[role] : 0), 0);
+    const rows = [...ROLES.map(([role, name]) => [name, total(role), listed(role), otc(role), five(role), role]), ["合計", all(total), all(listed), both ? all(otc) : null, all(five), ""]];
+    const sum = all(total);
+    return { today, both, bothWeek, rows, sentence: `${esc(dateText(data.date))} 三大法人${both ? "" : "（上市）"}合計${sum >= 0 ? "買超" : "賣超"} ${fmt(Math.abs(sum) / 1e8, 0)} 億。` };
+  }
+
+  // 淨部位正數是淨多單、負數是淨空單；文字寫出多空，不只靠正負號
+  const lotsText = (value) => (Number.isFinite(value) ? `淨${value >= 0 ? "多" : "空"}單 ${fmt(Math.abs(value), 0)}` : "-");
+
+  function chipsSection(data) {
+    const flow = flowsOf(data);
+    const margin = flow.today.margin;
+    const later = !data.marginDate;
+    return `<section id="chips"><h2>三大法人買賣超</h2>
+        <div class="scroll"><table><thead><tr><th>${esc(dateText(data.date))}</th>${flow.both ? "<th>上市加上櫃</th>" : ""}<th>上市</th><th>上櫃</th><th>${span(data)}${flow.bothWeek ? "" : "（上市）"}</th></tr></thead><tbody>
+        ${flow.rows.map(([name, total, listed, otc, five]) => `<tr><th>${name}</th>${flow.both ? `<td><b>${yi(total)}</b></td>` : ""}<td>${yi(listed)}</td><td>${yi(otc)}</td><td>${yi(five, 0)}</td></tr>`).join("")}</tbody></table></div>
+        <dl class="stats" style="margin-top:14px">
+          <div><dt>融資餘額（上市）</dt><dd>${fmt(margin?.balance / 1e8, 0)} 億<small>${later ? "前一個交易日，今天的約 20:30 後公布" : `比前一天 ${yi(margin?.change, 1)}`}</small></dd></div>
+          <div><dt>融券餘額（上市）</dt><dd>${Number.isFinite(margin?.shorts) ? `${fmt(margin.shorts, 0)} 張<small>${later ? "前一個交易日" : `比前一天 ${esc(I.signed(margin.shortsChange, 0, ""))} 張`}</small>` : "-"}</dd></div>
+        </dl>
+        <p class="note" style="margin-top:8px">買賣超是證交所與櫃買中心公布的金額，紅色買超、綠色賣超，傍晚 6 點後會再核對一次修正。${flow.both ? "" : "上櫃的還沒讀到。"}</p></section>`;
+  }
+
+  /* ---------- Night session and US stocks 夜盤與美股 ---------- */
+
+  function nightSection(world) {
+    const night = world.night;
+    const last = world.lastNight;
+    if (!night && !last) return `<section id="night"><h2>台指期夜盤</h2><p class="note" role="status">${esc(world.errors.night || "正在讀取")}</p></section>`;
+    const row = night || last;
+    const open = night && world.session.phase === "night";
+    const title = night ? `${esc(dateText(night.date))} ${esc(night.time)}${open ? "，交易中" : "，夜盤收盤"}` : `${esc(dateText(last.date))} 清晨 05:00 收盤`;
+    return `<section id="night"><h2>台指期夜盤</h2>
+        <dl class="stats">
+          <div><dt>${title}</dt><dd>${fmt(row.last, 0)}<small>${change(row.pct, 2)}　${esc(I.signed(row.change, 0, ""))} 點</small></dd></div>
+          <div><dt>夜盤最高／最低</dt><dd>${fmt(row.high, 0)}／${fmt(row.low, 0)}</dd></div>
+          <div><dt>成交量</dt><dd>${fmt(row.volume, 0)} 口</dd></div>
+        </dl>
+        <p class="note" style="margin-top:8px">近月大台，漲跌是和前一個日盤的結算價比。夜盤從 15:00 到隔天 05:00。${night ? "" : `這是上一個夜盤，不是正在交易的價格${world.phone ? "；手機瀏覽器讀不到期交所的即時夜盤，要看即時請用電腦外掛" : "，期交所這次沒有回應"}。`}</p></section>`;
+  }
+
+  function usSection(world, stocks) {
+    const list = F.US.map(([symbol, name, relation]) => ({ symbol, name, relation, ...world.us[symbol] })).filter((row) => Number.isFinite(row.pct));
+    if (!list.length) return `<section id="us"><h2>美股重要權值股</h2><p class="note" role="status">${esc(world.errors.us || "正在讀取")}</p></section>`;
+    const date = list.map((row) => row.date).sort().pop();
+    const indices = list.filter((row) => row.symbol.startsWith("^"));
+    const names = list.filter((row) => !row.symbol.startsWith("^")).sort((a, b) => b.pct - a.pct);
+    const gaps = [["TSM", "2330", "台積電"], ["UMC", "2303", "聯電"]].map(([symbol, code, name]) => ({ name, code, close: stocks.get(code)?.close, gap: F.adrGap(world.us[symbol]?.price, world.rate, stocks.get(code)?.close) })).filter((item) => item.gap);
+    const old = (row) => (row.date !== date ? `<small>${esc(dateText(row.date))}</small>` : "");
+    const state = world.usSession.isOpen && date === world.usSession.dateKey ? "盤中" : "收盤";
+    return `<section id="us"><h2>美股重要權值股</h2>
+        <p>美國時間 ${esc(dateText(date))} ${state}：${names.length} 檔裡有 ${names.filter((row) => row.pct > 0).length} 檔上漲。</p>
+        <dl class="stats">${indices.map((row) => `<div><dt>${esc(row.name)}</dt><dd>${fmt(row.price, 0)}<small>${change(row.pct, 2)}</small>${old(row)}</dd></div>`).join("")}</dl>
+        ${gaps.length ? `<p style="margin-top:14px">${gaps.map((item) => `${item.name} ADR 換算台股約 ${esc(I.priceText(item.gap.value))} 元，比 <a href="#stock-${item.code}">${item.code}</a> 收盤 ${esc(I.priceText(item.close))} 元${item.gap.pct >= 0 ? "高" : "低"} ${fmt(Math.abs(item.gap.pct), 1)}%。`).join("<br>")}</p>` : ""}
+        <div class="scroll" style="margin-top:14px"><table><thead><tr><th>股票</th><th>漲跌</th><th>價格（美元）</th><th class="text">和台股的關係</th></tr></thead><tbody>${names.map((row) => `<tr><th>${esc(row.name)}<small>${esc(row.symbol)}</small></th><td>${change(row.pct, 1)}${old(row)}</td><td>${fmt(row.price, 2)}</td><td class="text">${esc(row.relation)}</td></tr>`).join("")}</tbody></table></div>
+        <p class="note" style="margin-top:8px">資料來自 ${esc(world.usSource || "上次存檔")}，不含盤前盤後。ADR 長期比台股貴一段，看差距有沒有變大比看有沒有溢價有用。美股前一晚的漲跌多半反映在台股開盤的跳空，不代表開盤後會繼續同方向。</p></section>`;
+  }
+
+  // 期貨與選擇權放同一張表；其中一種還沒讀到時，那幾欄留空，另一種照常顯示
+  function positionSection(futures, options) {
+    const pair = (list) => [list[list.length - 1], list[list.length - 2]];
+    const [now, before] = pair(futures || []);
+    const [nowOption, beforeOption] = pair(options || []);
+    if (!now && !nowOption) return '<section id="positions"><h2>期貨與選擇權未平倉</h2><p class="note" role="status">還沒讀到，稍後會再試。</p></section>';
+    const cell = (value, old, date) => `<td>${lotsText(value)}${Number.isFinite(value) && Number.isFinite(old) ? `<small>比 ${esc(dateText(date))} ${esc(I.signed(value - old, 0, ""))}</small>` : ""}</td>`;
+    const day = (row) => (row ? `<small>${esc(dateText(row.date))}</small>` : "");
+    return `<section id="positions"><h2>期貨與選擇權未平倉</h2>
+        <div class="scroll"><table><thead><tr><th>口數</th><th>台指期（大台）${day(now)}</th><th>選擇權買權${day(nowOption)}</th><th>選擇權賣權${day(nowOption)}</th></tr></thead><tbody>
+        ${ROLES.map(([role, name]) => `<tr><th>${name}</th>${cell(now?.[role], before?.[role], before?.date)}${cell(nowOption?.[role]?.call, beforeOption?.[role]?.call, beforeOption?.date)}${cell(nowOption?.[role]?.put, beforeOption?.[role]?.put, beforeOption?.date)}</tr>`).join("")}</tbody></table></div>
+        <p class="note" style="margin-top:8px">增減是淨口數的變化，正數代表往多單方向。外資的期貨空單常是替手上股票避險，不能單獨當成看空。買權淨多單偏向看漲，賣權淨多單偏向看跌或避險；選擇權口數沒有分履約價，不能換算成金額。</p></section>`;
+  }
+
+  function world(data, world, stocks) {
+    const night = world.night || world.lastNight;
+    const sox = world.us["^SOX"];
+    const adr = world.us.TSM;
+    const line = [night ? `${world.night ? "台指期夜盤" : "上一個夜盤"} ${change(night.pct, 2)}` : "", sox ? `費半 ${change(sox.pct, 2)}` : "", adr ? `台積電 ADR ${change(adr.pct, 2)}` : ""].filter(Boolean).join("，");
+    return `<section class="lead"><h1>籌碼與夜盤</h1><p>${flowsOf(data).sentence}${line ? `${line}。` : ""}</p>${status(data)}</section>
+      ${chipsSection(data)}${positionSection(data.futures, world.options)}${nightSection(world)}${usSection(world, stocks)}`;
+  }
+
   function market(data, ui) {
     const t = data.technical;
-    const today = data.totals[data.totals.length - 1];
     const week = data.totals.slice(-5);
     const sum = (key) => week.reduce((total, row) => total + row[key], 0);
     const total5 = sum("foreign") + sum("trust") + sum("dealer");
     const ranked = data.industries.filter((group) => Math.abs(group.inst5) > 5e8).sort((a, b) => b.inst5 - a.inst5);
     const names = (list) => list.map((group) => group.name.replace(/(工業|業)$/, "")).join("、");
-    const lots = data.totals.length > 5 && today.margin && data.totals[data.totals.length - 6].margin ? today.margin.balance - data.totals[data.totals.length - 6].margin.balance : null;
+    const flow = flowsOf(data);
     return `<section class="lead"><h1>大盤：${esc(t.stageLabel || "走勢還在讀取")}</h1>${status(data)}
-        <p>${esc(t.reading || "")}法人${span(data)}合計${total5 > 0 ? "買超" : "賣超"} ${fmt(Math.abs(total5) / 1e8, 0)} 億${ranked.length > 5 ? `，錢主要進到${esc(names(ranked.slice(0, 3)))}，離開${esc(names(ranked.slice(-3).reverse()))}` : ""}。</p>${attentionLine(data)}</section>
+        <p>${esc(t.reading || "")}${flow.sentence}上市股票的法人${span(data)}合計${total5 > 0 ? "買超" : "賣超"} ${fmt(Math.abs(total5) / 1e8, 0)} 億${ranked.length > 5 ? `，錢主要進到${esc(names(ranked.slice(0, 3)))}，離開${esc(names(ranked.slice(-3).reverse()))}` : ""}。</p>${attentionLine(data)}</section>
       ${liveStats({ ...data.live, date: data.date })}
       <dl class="stats">
         <div><dt>加權指數</dt><dd>${fmt(t.close, 0)}<small>${change(t.changePct, 2)}　${esc(data.date)}</small></dd></div>
         <div><dt>上漲／下跌家數</dt><dd><span class="up">${data.up}</span>／<span class="down">${data.down}</span><small>上市加上櫃，不含 ETF</small></dd></div>
-        <div><dt>外資（上市）</dt><dd>${yi(today.foreign)}<small>${span(data)} ${yi(sum("foreign"), 0)}</small></dd></div>
-        <div><dt>投信（上市）</dt><dd>${yi(today.trust)}<small>${span(data)} ${yi(sum("trust"), 0)}</small></dd></div>
-        <div><dt>自營商（上市）</dt><dd>${yi(today.dealer)}<small>${span(data)} ${yi(sum("dealer"), 0)}</small></dd></div>
-        <div><dt>融資餘額（上市）</dt><dd>${fmt(today.margin?.balance / 1e8, 0)} 億<small>近 5 日 ${yi(lots, 0)}</small></dd></div>
+        ${flow.rows.map(([name, total, , , five]) => `<div><dt>${name === "合計" ? "三大法人合計" : name}（${flow.both ? "上市加上櫃" : "上市"}）</dt><dd>${yi(total)}<small>${span(data)}${flow.bothWeek ? "" : "（上市）"} ${yi(five, 0)}</small></dd></div>`).join("")}
+        <div><dt>融資餘額（上市）</dt><dd>${fmt(flow.today.margin?.balance / 1e8, 0)} 億<small>${data.marginDate ? `比前一天 ${yi(flow.today.margin?.change, 1)}` : "前一個交易日"}</small></dd></div>
       </dl>
+      <p><a href="#world"><b>看期貨與選擇權籌碼、台指期夜盤、美股權值股</b></a></p>
       ${strengthSection(data)}
       <section><div class="bar"><h2>加權指數走勢</h2>${ranges(ui.days)}</div><div class="chart" id="indexChart"></div></section>
       ${riskSection(data)}
@@ -322,5 +415,5 @@
 
   const compare = (a, b) => `<section class="lead"><h1>${esc(a.name)} 和 ${esc(b.name)}</h1><p><a href="#stock-${esc(a.code)}">看${esc(a.name)}</a>　<a href="#stock-${esc(b.code)}">看${esc(b.name)}</a></p></section>${R.renderComparison(a, b)}`;
 
-  globalScope.TwStockAppViews = { freshLine, dataStatus, market, groups, stock, tools, compare, drawPrice, drawBars, drawLine, drawMap, METRICS };
+  globalScope.TwStockAppViews = { freshLine, dataStatus, market, world, groups, stock, tools, compare, drawPrice, drawBars, drawLine, drawMap, METRICS };
 })(typeof globalThis !== "undefined" ? globalThis : self);
