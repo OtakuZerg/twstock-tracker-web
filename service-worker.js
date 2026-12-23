@@ -8,7 +8,7 @@
 // - 新首頁的資料檔 data/app/*：不經過快取；畫面自己會把上次整理好的結果存在 IndexedDB，離線時先顯示那一份。
 // - 市場快照 data/live_market.json、snapshot-manifest 與跨站請求完全不經過 service worker 快取，避免舊報價被當成最新。
 const CACHE_PREFIX = "twstock-pages";
-const CACHE_VERSION = "v25.0-pwa-1";
+const CACHE_VERSION = "v26.0-pwa-1";
 const CACHE_NAME = `${CACHE_PREFIX}-${CACHE_VERSION}`;
 const CODE_NETWORK_TIMEOUT_MS = 3500;
 // v25：首頁是 app.html。它需要的檔案先存好；舊版工具大很多，打開過才留一份
@@ -16,6 +16,7 @@ const APP_SHELL_PATHS = [
   "app.html",
   "app_files/ui/stock_insight.css",
   "app_files/app/app.css",
+  "app_files/app/chain_map.css",
   "app_files/cache_repository.js",
   "app_files/features/stock_insight.js",
   "app_files/tw_market_core.js",
@@ -36,6 +37,7 @@ const APP_SHELL_PATHS = [
   "app_files/app/live_source.js",
   "app_files/app/framework_view.js",
   "app_files/app/app_views.js",
+  "app_files/app/chain_map.js",
   "app_files/app/app.js",
   "app_files/app/device_page.js"
 ];

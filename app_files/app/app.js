@@ -131,6 +131,13 @@
     if (own === turn) main.innerHTML = V.compare(...models);
   }
 
+  // 產業鏈地圖自己管畫面與捲動，見 chain_map.js
+  function showChain(id, segment) {
+    mark("#chains");
+    draw.run = () => {};
+    globalThis.TwStockChainMap.show(main, { id, segment, data, stocks, source, redraw: () => { if (/^chains?$/.test(screen)) route(true); } });
+  }
+
   function route(keep = false) {
     const hash = decodeURIComponent(location.hash.slice(1)) || "market";
     const place = scrollY;
@@ -143,6 +150,7 @@
     else if (kind === "compare" && source.compare) showCompare(second, rest[0]);
     else if (kind === "group") showGroup(second, rest.join("-"));
     else if (kind === "groups") (data.mine[0] ? showGroup("mine", data.mine[0].name) : showGroup("industry", data.industries[0].name));
+    else if (kind === "chains" || kind === "chain") showChain(second, rest.join("-"));
     else if (kind === "tools") { mark("#tools"); main.innerHTML = V.tools(source.live); draw.run = () => {}; }
     else if (kind === "data" && source.status) { mark("#data"); draw.run = () => {}; paintFresh(); }
     else if (kind === "market") showMarket();
@@ -224,7 +232,7 @@
     data = now.data;
     stocks = new Map(now.rows.map((row) => [row.code, row]));
     const busy = main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select") || Boolean(document.querySelector("#importText")?.value); // 已貼上還沒送出的清單不能被重畫清掉
-    if (/^(market|group|groups)$/.test(screen) && !busy) route(true);
+    if (/^(market|group|groups|chain|chains)$/.test(screen) && !busy) route(true);
     if (screen === "stock" && stockDate && data.date > stockDate) { reloadStock(openCode()); return; }
     // 個股頁只換價格和試算，不整頁重畫
     const price = document.querySelector("#livePrice");

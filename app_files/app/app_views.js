@@ -284,7 +284,7 @@
     const tab = (kind, name, label = name) => `<a href="#group-${kind}-${encodeURIComponent(name)}"${current.kind === kind && current.name === name ? ' aria-current="page"' : ""}>${esc(label)}</a>`;
     const g = current.summary;
     const short = rows.length > 60 && !ui.all;
-    return `<section class="lead"><h1>${esc(current.title)}</h1>${status(data)}<p>${span(data)}${esc(g.state)}。今日 ${g.up} 檔上漲、${g.down} 檔下跌；法人${span(data)} ${yi(g.inst5)}，融資近 5 日 ${yi(g.margin5)}。</p></section>
+    return `<section class="lead"><h1>${esc(current.title)}</h1>${status(data)}<p>${span(data)}${esc(g.state)}。今日 ${g.up} 檔上漲、${g.down} 檔下跌；法人${span(data)} ${yi(g.inst5)}，融資近 5 日 ${yi(g.margin5)}。${current.kind === "theme" ? `<a href="#chain-${esc(data.themes.find((item) => item.name === current.name)?.id)}">看上中下游</a>` : ""}</p></section>
       ${current.kind === "mine" ? attention(data, ui) : ""}
       <section style="display:grid;gap:12px">
         <div><h3>我的清單</h3><div class="seg">${data.mine.map((item) => tab("mine", item.name)).join("")}</div></div>

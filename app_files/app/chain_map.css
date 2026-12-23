@@ -1,0 +1,17 @@
+/* 產業鏈地圖（v26）：每個環節一格，上中下游由上往下排，窄螢幕改成兩欄 */
+.cm-map{display:grid;gap:30px}
+.cm-band h3{margin-bottom:8px}
+.cm-flow .cm-band+.cm-band{position:relative}
+.cm-flow .cm-band+.cm-band::before{content:"↓";position:absolute;top:-25px;left:0;color:var(--muted);font-size:20px;line-height:1}
+.cm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,268px),1fr));gap:8px}
+.cm-card{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-content:start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none}
+.cm-card:hover{border-color:var(--ink)}.cm-card[aria-current]{outline:2px solid var(--ink);outline-offset:-1px}
+.cm-name{font-weight:700;line-height:1.35}.cm-name small{display:block;font-weight:400;font-size:13px;color:var(--muted)}
+.cm-card>b{white-space:nowrap}
+.cm-read,.cm-facts,.cm-mine{grid-column:1/-1;font-size:14px;line-height:1.45}.cm-facts{font-size:13px}.cm-mine{font-weight:700}
+.cm-note{margin-top:10px}
+.cm-list{list-style:none;padding:0;margin-top:8px;border-top:1px solid var(--line)}
+.cm-list li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.cm-list small{color:var(--muted);margin-left:8px}.cm-list li>span{grid-column:1/-1;font-size:14px;color:var(--muted)}
+#segment{scroll-margin-top:72px}
+@media(max-width:700px){.cm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-card{grid-template-columns:1fr;padding:9px 10px}.cm-facts{display:none}.cm-read{font-size:13px}#segment{scroll-margin-top:116px}}

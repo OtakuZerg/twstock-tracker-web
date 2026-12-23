@@ -183,7 +183,7 @@
     const rows = [peers.me, ...peers.rows].map((row, index) => [index ? stockLink(row) : `${esc(row.name)}（本檔）<small>${esc(row.code)}</small>`, change(row.pct5), Number.isFinite(row.inst5) ? move(row.inst5, signed(row.inst5 / 1e8, 1, " 億")) : "-", change(row.yoy), change(row.cum), ok(row.gm) ? pct(row.gm) : item.officialReady ? "-" : "讀取中", fmt(row.pe)]);
     const nodes = peers.options?.length > 1 ? `<label class="inline">換一個環節 <select data-insight-node>${peers.options.map((option) => `<option value="${option.index}"${option.selected ? " selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>` : "";
     return `<p>${esc(chains[0].industry)}${chains[0].stage ? `的${esc(chains[0].stage)}` : ""}，${esc(chains[0].node)}，同環節 ${peers.all} 家。${ui.group ? `所屬「${esc(ui.group.name)}」：${esc(ui.group.state)}，法人近 5 日 ${ok(ui.group.inst5) ? signed(ui.group.inst5 / 1e8, 0, " 億") : "還在讀取"}。` : ""}</p>${nodes}
-      ${table(["公司", "近 5 日", "法人 5 日", "營收年增", "累計年增", "毛利率", "本益比"], rows)}<p class="note" style="margin-top:8px">列出營收規模最接近的公司，同環節不一定直接競爭。</p>`;
+      ${table(["公司", "近 5 日", "法人 5 日", "營收年增", "累計年增", "毛利率", "本益比"], rows)}<p class="note" style="margin-top:8px">列出營收規模最接近的公司，同環節不一定直接競爭。${chains[0].id ? `<a href="#chain-${esc(chains[0].industryId)}-${esc(chains[0].id)}">看整條產業鏈</a>` : ""}</p>`;
   }
 
   /* ---------- Announcements 公告 ---------- */

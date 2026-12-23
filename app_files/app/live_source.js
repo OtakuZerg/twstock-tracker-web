@@ -760,7 +760,7 @@
     const peers = peersOf(code);
     const nodes = chain?.groups?.length ? chain.groups : chain?.chains || [];
     const chosen = peers?.node;
-    const chains = nodes.map((node) => ({ industry: node.industry, node: node.name || node.node, stage: node.stage })).sort((a, b) => (b.node === chosen?.name && b.industry === chosen?.industry) - (a.node === chosen?.name && a.industry === chosen?.industry));
+    const chains = nodes.map((node) => ({ industry: node.industry, node: node.name || node.node, stage: node.stage, id: node.industryId ? node.id : "", industryId: node.industryId })).sort((a, b) => (b.node === chosen?.name && b.industry === chosen?.industry) - (a.node === chosen?.name && a.industry === chosen?.industry));
     const limited = Object.values(parts).some((part) => part.limited);
     if (!waiting && model.technical.ready) remember(model, framework);
     return {
@@ -859,6 +859,9 @@
   }
 
   globalThis.TwStockAppSource = {
+    // 產業鏈地圖要的原料：環節名單、月營收、本益比、3／6／12 個月前的收盤價
+    chain: (id) => C.loadIndustry(id),
+    chainFacts: () => ({ revenues: C.view.market?.revenues || {}, valuations: C.view.market?.valuations || {}, anchors: anchorDates().map((anchor) => ({ ...anchor, closes: anchors.get(anchor.date.replace(/-/g, "")) || null })) }),
     live: true, status, sync, market, stock, compare, importList, removeList, analyze, setLine, savePlan, watch, themeCodes, item: (code) => itemFor(code, false), stocks: async () => rows,
     current: () => { const { rows: live, ...extra } = overlay(); return { data: snapshot && { ...snapshot, ...mine(), ...extra }, rows: live }; }, subscribe: (listener) => listeners.add(listener), refresh
   };
