@@ -35,6 +35,7 @@ jobs:
         run: |
           node --check scripts/build_market_snapshot.mjs
           node scripts/build_market_snapshot.mjs --self-test
+          node --check scripts/build_app_feed.mjs
 
       - name: Refresh fixed-source delayed snapshot
         env:
@@ -46,15 +47,21 @@ jobs:
             node scripts/build_market_snapshot.mjs --output data/live_market.json
           fi
 
+      # 手機版的官方開放資料；讀不到上一份時會失敗，線上網站維持原狀，累積的上櫃日資料不會被清掉
+      - name: Refresh open-data feed for the phone app
+        run: node scripts/build_app_feed.mjs --output data/app --budget 240
+
       - name: Stage runtime-only Pages site
         shell: bash
         run: |
           set -euo pipefail
           site="${RUNNER_TEMP}/site"
           mkdir -p "${site}"
-          cp 404.html index.html web.html main.html site.webmanifest service-worker.js pages-build.json robots.txt .nojekyll "${site}/"
+          cp 404.html index.html web.html app.html main.html site.webmanifest service-worker.js pages-build.json robots.txt .nojekyll "${site}/"
           cp -R app_files assets data "${site}/"
           test -s "${site}/data/live_market.json"
+          test -s "${site}/data/app/manifest.json"
+          test ! -e "${site}/data/company_profiles.json"
           test ! -e "${site}/scripts"
           test ! -e "${site}/.github"
 

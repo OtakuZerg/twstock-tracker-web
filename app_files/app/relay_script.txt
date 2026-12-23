@@ -1,0 +1,70 @@
+/*
+ * 台股追蹤：私人中繼（Google Apps Script）
+ * 手機瀏覽器不能直接讀證交所與 Yahoo 的即時報價，由這支放在你自己 Google 帳號裡的程式代讀。
+ * 只回應知道密碼的請求，只讀下面 ALLOW 列出的網址；另外可存一份你的清單與計畫，存在你自己的 Google 帳號。
+ */
+const KEY = "__KEY__";
+const ALLOW = [
+  /^https:\/\/mis\.twse\.com\.tw\/stock\/api\/getStockInfo\.jsp\?/,
+  /^https:\/\/tw\.stock\.yahoo\.com\/_td-stock\/api\/resource\/StockServices\.stockList;symbols=/,
+  /^https:\/\/tw\.stock\.yahoo\.com\/quote\/[0-9A-Z]+\/profile$/,
+  /^https:\/\/query1\.finance\.yahoo\.com\/v8\/finance\/(chart\/|spark\?)/,
+  /^https:\/\/ic\.tpex\.org\.tw\/(company_chain\.php\?stk_code|introduce\.php\?ic)=[0-9A-Z]+$/,
+  /^https:\/\/www\.tpex\.org\.tw\/www\/zh-tw\/(afterTrading\/(dailyQuotes|tradingStock)|insti\/dailyTrade|margin\/balance)\?/
+];
+const PART = 8000; // 每格上限 9 KB，長內容分開存
+const LIMIT = 400000;
+
+function doPost(event) {
+  let result;
+  try {
+    const message = JSON.parse(event.postData.contents);
+    if (KEY.length < 20 || message.key !== KEY) throw new Error("密碼不對");
+    result = handle(message);
+  } catch (error) {
+    result = { ok: false, error: String((error && error.message) || error) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function handle(message) {
+  if (message.action === "ping") return { ok: true, version: 1 };
+  if (message.action === "fetch") return read(String(message.url || ""));
+  if (message.action === "save") return save(String(message.text || ""));
+  if (message.action === "load") return load();
+  throw new Error("不認得的動作");
+}
+
+function read(url) {
+  if (!ALLOW.some((pattern) => pattern.test(url))) throw new Error("這個網址不在允許清單");
+  const response = UrlFetchApp.fetch(url.replace(/\|/g, "%7C").replace(/\^/g, "%5E"), { muteHttpExceptions: true, followRedirects: false, headers: { "Accept-Language": "zh-TW,zh;q=0.9" } });
+  return { ok: true, status: response.getResponseCode(), text: response.getContentText("UTF-8") };
+}
+
+function save(text) {
+  if (!text || text.length > LIMIT) throw new Error("內容是空的或太大");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const store = PropertiesService.getScriptProperties();
+    const before = Number(store.getProperty("count") || 0);
+    const parts = [];
+    for (let at = 0; at < text.length; at += PART) parts.push(text.slice(at, at + PART));
+    const values = { count: String(parts.length), savedAt: new Date().toISOString() };
+    parts.forEach((part, index) => { values["part" + index] = part; });
+    store.setProperties(values);
+    for (let index = parts.length; index < before; index += 1) store.deleteProperty("part" + index);
+    return { ok: true, savedAt: values.savedAt };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function load() {
+  const values = PropertiesService.getScriptProperties().getProperties();
+  const count = Number(values.count || 0);
+  if (!count) return { ok: true, text: "", savedAt: "" };
+  let text = "";
+  for (let index = 0; index < count; index += 1) text += values["part" + index] || "";
+  return { ok: true, text: text, savedAt: values.savedAt };
+}

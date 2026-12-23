@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "23.0";
+const APP_VERSION = "25.0";
 const STORAGE_KEY = "tsmcTerafabStockRadarV1";
 const LOCAL_STORAGE_BACKUP_MODE = "compact-preferences-v1";
 const DEVICE_SNAPSHOT_KIND = "twstock-device-snapshot";
@@ -22220,6 +22220,19 @@ function bindAfterCloseSyncRuntime() {
   });
 }
 
+// Catch up stale quotes 報價過期就補：舊版工具打開時，最新報價早於最近一個交易日就自動更新一次。
+// 休市日也可能判斷成過期，所以四小時內最多一次；網頁版沿用發布時的快照。
+function catchUpStaleQuotes() {
+  if (isPublishedWebRuntime()) return false;
+  const newest = Object.values(state.quotes || {}).map((quote) => String(quote?.sourceDate || "").slice(0, 10)).sort().pop() || "";
+  const expected = globalThis.TwMarketCore?.twSession?.().latestSessionDateKey || "";
+  if (!expected || newest >= expected || Date.now() - Date.parse(state.lastUpdated || 0) < 4 * 3600000) return false;
+  if (state.busy || _idleAutoUpdateRunning) return false; // 收盤後同步已經在跑
+  setStatus(`報價停在 ${newest || "內建資料"}，正在自動更新…`, "warn");
+  quickUpdateQuotes().catch((error) => { setBusy(false); setStatus(`自動更新失敗：${error?.message || String(error)}；可按「收盤後同步」再試。`, "error"); });
+  return true;
+}
+
 function renderHero() {
   $("heroTotal").textContent = WATCHLIST.length;
   $("heroUpdated").textContent = Object.keys(state.quotes).length;
@@ -42984,7 +42997,8 @@ function renderTopNews() {
       ], { label: "熱門新聞入口", context: "top-news-fallback", style: "margin-top:4px;" })}
     `;
     if (webRuntime) return;
-    // 背景自動抓取
+    // 背景自動抓取；剛失敗過就等 15 分鐘，否則來源斷線時會「失敗 → 重畫 → 再抓」無限循環，把記憶體吃光
+    if (Date.now() - (Date.parse(cache.failedAt || "") || 0) < NEWS_CACHE_TTL_MS) return;
     fetchTopFinancialNews().then(() => renderTopNews()).catch(() => {});
     return;
   }
@@ -46101,20 +46115,13 @@ async function init() {
   bindEvents();
   requestNotificationPermission();
   bindAfterCloseSyncRuntime();
+  setTimeout(catchUpStaleQuotes, 6000); // 先讓畫面出來，再補過期報價
   bindPublishedSnapshotRefresh();
   // v21：每次開啟都先進「作戰首頁」——第一屏是速覽（盤中狀態、大盤 / 期貨 / 美股、持股漲跌與今日事件）
   // v23：新畫面的「舊版工具」用 ?tab= 直接開到指定分頁
-  const newAppLink = document.querySelector("#newAppLink"); // 新畫面要跨站抓資料，只有外掛能用
-  if (newAppLink && isPublishedWebRuntime()) {
-    const note = document.createElement("span");
-    note.className = "tab-link";
-    note.id = "webHomeNotice";
-    note.textContent = "新版首頁僅限外掛（需跨站讀取財報）";
-    newAppLink.parentElement.append(note);
-    newAppLink.remove();
-  } else if (newAppLink) {
-    newAppLink.hidden = false;
-  }
+  // v25：新畫面在外掛與網頁版都能用
+  const newAppLink = document.querySelector("#newAppLink");
+  if (newAppLink) newAppLink.hidden = false;
   const requestedTab = typeof location !== "undefined" ? new URLSearchParams(location.search).get("tab") : "";
   state.activeTab = requestedTab && document.querySelector(`[data-tab-target="${CSS.escape(requestedTab)}"]`) ? requestedTab : "market";
   _startupRenderedAt = typeof performance !== "undefined" ? performance.now() : Date.now();

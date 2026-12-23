@@ -109,6 +109,31 @@
     return domain.trim(parsed.rows);
   }
 
+  // 最後一道備援：交易所網站一次給一個月，13 個月才夠算年線；一次一張、中間停頓
+  async function exchangePrices(code, market) {
+    const [year, month] = todayText().split("-").map(Number);
+    const texts = [];
+    for (let back = 0; back < 13; back += 1) {
+      const time = new Date(Date.UTC(year, month - 1 - back, 1));
+      const y = time.getUTCFullYear();
+      const m = String(time.getUTCMonth() + 1).padStart(2, "0");
+      const url = market === "上櫃" ? `https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock?code=${code}&date=${y}/${m}/01&response=json` : `https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date=${y}${m}01&stockNo=${code}&response=json`;
+      try { texts.push(await getText(url, new URL(url).hostname, { expectedType: "json", timeoutMs: 40000 })); } catch (error) { if (!texts.length) throw error; break; }
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+    const rows = I.parseExchangeDaily(texts, market);
+    if (!rows.length) throw new Error("Yahoo、FinMind 與交易所都沒有日線");
+    return rows;
+  }
+
+  // Fallback 備援：FinMind 未還原股價，再用分割表與股利表換算
+  async function finmindPrices(code) {
+    const load = (dataset, since) => fetchFinMind({ dataset, since: () => since, trim: (rows) => rows }, code);
+    const [raw, splits, dividends] = await Promise.all([load("TaiwanStockPrice", yearsAgo(2)), load("TaiwanStockSplitPrice", yearsAgo(4)), load("TaiwanStockDividend", yearsAgo(4))]);
+    const adjustments = [...I.parseSplits(splits), ...I.stockDividendAdjustments(dividends)];
+    return { rows: I.parsePriceRows(raw, adjustments), adjustments };
+  }
+
   async function fetchPrices(code) {
     const market = view.market?.closes?.[code]?.market || view.market?.revenues?.[code]?.market || STOCK_MAP.get(code)?.market || "";
     const suffixes = /上櫃/.test(market) || STOCK_MAP.get(code)?.suffix === "TWO" ? ["TWO", "TW"] : ["TW", "TWO"];
@@ -121,33 +146,33 @@
         lastError = parsed.error;
       } catch (error) { lastError = error?.message || String(error); }
     }
-    // Fallback 備援：FinMind 未還原股價，再用分割表與股利表換算
-    const load = (dataset, since) => fetchFinMind({ dataset, since: () => since, trim: (rows) => rows }, code);
-    const [raw, splits, dividends] = await Promise.all([load("TaiwanStockPrice", yearsAgo(2)), load("TaiwanStockSplitPrice", yearsAgo(4)), load("TaiwanStockDividend", yearsAgo(4))]);
-    const adjustments = [...I.parseSplits(splits), ...I.stockDividendAdjustments(dividends)];
-    const rows = I.parsePriceRows(raw, adjustments);
-    if (!rows.length) throw new Error(`Yahoo：${lastError}；FinMind 也沒有日線`);
-    return { rows, adjustments, source: "FinMind（Yahoo 失敗改用）", fallback: true, note: lastError };
+    const saved = await finmindPrices(code).catch(() => null);
+    if (!saved) {
+      const rows = await exchangePrices(code, /上櫃/.test(market) ? "上櫃" : "上市");
+      return { rows, adjustments: [], source: /上櫃/.test(market) ? "櫃買中心個股日成交" : "證交所個股日成交", fallback: true, note: `${lastError}；價格未還原` };
+    }
+    if (!saved.rows.length) throw new Error(`Yahoo：${lastError}；FinMind 也沒有日線`);
+    return { ...saved, source: "FinMind（Yahoo 失敗改用）", fallback: true, note: lastError };
   }
 
   /* ---------- Whole-market tables 全市場表 ---------- */
 
-  async function loadMarket() {
+  async function loadMarket({ force = false } = {}) {
     if (view.marketJob) return view.marketJob;
     // 有幾張表沒抓到時，五分鐘後就再試，不必等滿四小時
-    if (view.market && Date.now() - view.market.fetchedAt < (view.market.failures.length ? HOUR / 12 : 4 * HOUR)) return view.market;
+    if (!force && view.market && Date.now() - view.market.fetchedAt < (view.market.failures.length ? HOUR / 12 : 4 * HOUR)) return view.market;
     view.marketJob = (async () => {
       const cached = await cacheGet("market");
-      if (cached && Date.now() - cached.fetchedAt < 4 * HOUR && !cached.failures?.length) { view.market = cached; return cached; }
+      if (!force && cached && Date.now() - cached.fetchedAt < 4 * HOUR && !cached.failures?.length) { view.market = cached; return cached; }
       if (isWeb()) return null;
       const tables = [
         ["valuations", "證交所本益比", "https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL", (text) => JSON.parse(text).map((row) => ({ code: row.Code, name: row.Name, date: "", pe: I.num(row.PEratio), pb: I.num(row.PBratio), dividendYield: I.num(row.DividendYield), rocDate: row.Date }))],
         ["valuations", "櫃買本益比", "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis", (text) => I.parseTpexValuationTable(text)],
         ["closes", "證交所收盤", "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL", (text) => I.parseCloseTable(text, "上市")],
         ["closes", "櫃買收盤", "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_quotes", (text) => I.parseCloseTable(text, "上櫃")],
-        ["revenues", "上市月營收", "https://openapi.twse.com.tw/v1/opendata/t187ap05_L", (text) => I.parseRevenueJson(text, "上市")],
-        ["revenues", "上櫃月營收", "https://mopsfin.twse.com.tw/opendata/t187ap05_O.csv", (text) => I.parseRevenueCsv(text, "上櫃"),
-          ["https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O", (text) => I.parseRevenueJson(text, "上櫃")]]
+        ["revenues", "上市月營收", "https://openapi.twse.com.tw/v1/opendata/t187ap05_L", (text) => { addFundamentals(JSON.parse(text), "revenue"); return I.parseRevenueJson(text, "上市"); }],
+        ["revenues", "上櫃月營收", "https://mopsfin.twse.com.tw/opendata/t187ap05_O.csv", (text) => { addFundamentals(objects(I.parseCsv(text)), "revenue"); return I.parseRevenueCsv(text, "上櫃"); },
+          ["https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O", (text) => { addFundamentals(JSON.parse(text), "revenue"); return I.parseRevenueJson(text, "上櫃"); }]]
       ];
       const market = { fetchedAt: Date.now(), valuations: { ...cached?.valuations }, closes: { ...cached?.closes }, revenues: { ...cached?.revenues }, failures: [] };
       view.market = market; // 先到先用，慢的那幾張表不擋畫面
@@ -173,23 +198,131 @@
     try { return await view.marketJob; } finally { view.marketJob = null; }
   }
 
+  /* ---------- Whole-market fundamentals 全市場財報 ---------- */
+
+  const M = globalScope.TwStockMarketFundamentals;
+
+  // 歷史隨外掛附上，之後每次讀到的最新一期都累積在本機；不逐檔查詢，也就沒有每小時次數上限
+  async function loadFundamentals() {
+    if (!M || isWeb()) return null;
+    if (view.fundamentals) return view.fundamentals;
+    view.fundamentalsJob ||= (async () => {
+      const [bundled, recent] = await Promise.all([
+        // 手機版的歷史財報由使用者自己帶進來，公開網站上沒有這個檔案
+        (globalScope.TwStockWebEnv ? globalScope.TwStockCacheRepository.get("phone:fundamentals") : fetch("data/market_fundamentals.json").then((response) => (response.ok ? response.json() : null))).catch(() => null),
+        cacheGet("fundamentals:recent")
+      ]);
+      view.recentFundamentals = M.merge(recent, view.recentFundamentals);
+      view.fundamentals = M.merge(bundled, view.recentFundamentals);
+      return view.fundamentals;
+    })();
+    return view.fundamentalsJob;
+  }
+
+  // 先併入另一個分頁剛存的再寫回，兩邊補到的都不會不見
+  async function saveRecent() {
+    view.recentFundamentals = M.merge((await cacheGet("fundamentals:recent")) || M.empty(), view.recentFundamentals);
+    await cacheSet("fundamentals:recent", view.recentFundamentals);
+  }
+
+  async function addFundamentals(rows, kind) {
+    if (!M || isWeb()) return;
+    const store = M.parseOpenData(rows, kind);
+    if (!Object.keys(store[kind]).length) return;
+    await loadFundamentals();
+    view.recentFundamentals = M.merge(view.recentFundamentals, store);
+    view.fundamentals = M.merge(view.fundamentals, store);
+    clearTimeout(view.fundamentalsTimer);
+    view.fundamentalsTimer = setTimeout(saveRecent, 2000);
+  }
+
+  // 隨附的歷史不完整時，在背景慢慢補：一張表涵蓋一個市場的所有公司，90 秒一張。
+  // 網站回應阻擋頁就先停 10 分鐘，連續第二次就停一小時，不重試硬闖；補過的永久留在本機，下次接著做
+  const BACKFILL_PAUSE = 90 * 1000;
+  // 同時開兩個分頁時只有一個在補
+  const backfillFundamentals = (onProgress = () => {}) => navigator.locks.request("twstock-fundamentals-backfill", { ifAvailable: true }, (lock) => (lock ? runBackfill(onProgress) : null));
+
+  async function runBackfill(onProgress) {
+    // 手機版的財報跟著網站更新，不自己去補歷史
+    if (!M || isWeb() || globalScope.TwStockWebEnv || view.backfilling) return;
+    view.backfilling = true;
+    try {
+      await loadFundamentals();
+      const state = (await cacheGet("fundamentals:jobs")) || { done: [], pausedAt: 0 };
+      const covered = (job) => state.done.includes(job.id) || (!job.foreign && Object.keys(view.fundamentals[job.kind][job.period] || {}).length > 1700); // 國內公司上市加上櫃約 1,750 家；-KY 是另一張表
+      const jobs = M.downloads(todayText()).filter((job) => !covered(job));
+      view.backfillLeft = jobs.length;
+      if (Date.now() - state.pausedAt < HOUR) return;
+      const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
+      let refused = 0;
+      while (jobs.length) {
+        const job = jobs[0];
+        try {
+          const text = await getText(job.url, "mopsov.twse.com.tw", { encoding: job.encoding, expectedType: "html", timeoutMs: 60000, ...(job.body ? { method: "POST", body: job.body } : {}) });
+          const rows = M.PARSERS[job.kind](text);
+          if (Object.keys(rows).length < job.least) throw new Error("表格不完整");
+          const store = { ...M.empty(), [job.kind]: { [job.period]: rows } };
+          // 本機已有的（含較新的更正）優先
+          view.recentFundamentals = M.merge(store, view.recentFundamentals);
+          view.fundamentals = M.merge(store, view.fundamentals);
+          state.done.push(job.id);
+          await saveRecent();
+          await cacheSet("fundamentals:jobs", state);
+          jobs.shift();
+          refused = 0;
+          view.backfillLeft = jobs.length;
+          onProgress(jobs.length);
+          await wait(BACKFILL_PAUSE);
+        } catch (error) {
+          console.warn("fundamentals backfill paused", job.id, error?.message);
+          refused += 1;
+          if (refused > 1) {
+            state.pausedAt = Date.now();
+            await cacheSet("fundamentals:jobs", state);
+            return;
+          }
+          await wait(10 * 60 * 1000);
+        }
+      }
+    } finally { view.backfilling = false; }
+  }
+
+  const objects = (rows) => { const [header, ...body] = rows; return header ? body.map((row) => Object.fromEntries(header.map((name, index) => [name, row[index]]))) : []; };
+
+  // 分類只看近八季損益和最新一個月營收，個股頁的圖表才需要兩年月營收
+  function sharedRows(code, wantMonths = 24) {
+    const store = view.fundamentals;
+    if (!store) return null;
+    const { quarters, months, last } = M.coverage(store, code);
+    if (quarters < 8 || months < wantMonths) return null;
+    return { financials: M.financialRows(store, code), revenues: M.revenueRows(store, code), cashflows: M.cashRows(store, code), balances: M.balanceRows(store, code), last };
+  }
+
   // Tier 1 cross-check 官方最新一季累計損益，用來核對 FinMind
-  async function loadOfficial() {
-    if (view.official) return view.official;
+  async function loadOfficial({ force = false } = {}) {
     if (view.officialJob) return view.officialJob;
+    // 分頁開著好幾天也要換新：完整的隔天再查，有缺的一小時後再試
+    const usable = (item) => !force && item?.shares && Date.now() - item.fetchedAt < (item.failures?.length ? HOUR : DAY);
+    if (usable(view.official)) return view.official;
     view.officialJob = (async () => {
       const cached = await cacheGet("official");
-      if (cached?.shares && Date.now() - cached.fetchedAt < DAY) { view.official = cached; return cached; }
+      if (usable(cached)) { view.official = cached; return cached; }
       if (isWeb()) return null;
       const urls = [
         ...["ci", "fh", "basi", "bd", "ins"].map((kind) => `https://openapi.twse.com.tw/v1/opendata/t187ap06_L_${kind}`),
         ...["ci", "fh", "basi", "bd", "ins"].map((kind) => `https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap06_O_${kind}`)
       ];
-      const result = { fetchedAt: Date.now(), rows: { ...cached?.rows }, shares: { ...cached?.shares } };
+      const result = { fetchedAt: Date.now(), rows: { ...cached?.rows }, shares: { ...cached?.shares }, failures: [] };
       await Promise.all(urls.map(async (url) => {
         try {
-          I.parseOfficialIncome(await getText(url, new URL(url).hostname, { timeoutMs: 60000 })).forEach((row) => { result.rows[row.code] = row; });
-        } catch (error) { console.warn("official income statement unavailable", url, error?.message); }
+          const text = await getText(url, new URL(url).hostname, { timeoutMs: 60000 });
+          I.parseOfficialIncome(text).forEach((row) => { result.rows[row.code] = row; });
+          await addFundamentals(JSON.parse(text), "income");
+        } catch (error) { result.failures.push(url); console.warn("official income statement unavailable", url, error?.message); }
+      }));
+      await Promise.all(urls.map(async (url) => {
+        const from = url.replace("t187ap06", "t187ap07");
+        try { await addFundamentals(JSON.parse(await getText(from, new URL(from).hostname, { timeoutMs: 60000 })), "balance"); } catch (error) { result.failures.push(from); console.warn("official balance sheet unavailable", from, error?.message); }
       }));
       // 已發行股數：算市值、企業價值與自由現金流殖利率
       await Promise.all(["https://openapi.twse.com.tw/v1/opendata/t187ap03_L", "https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O"].map(async (url) => {
@@ -198,7 +331,7 @@
             const shares = I.num(row["已發行普通股數或TDR原股發行股數"] ?? row.IssueShares);
             if (shares > 0) result.shares[row["公司代號"] || row.SecuritiesCompanyCode] = shares;
           });
-        } catch (error) { console.warn("issued shares unavailable", url, error?.message); }
+        } catch (error) { result.failures.push(url); console.warn("issued shares unavailable", url, error?.message); }
       }));
       view.official = result;
       if (Object.keys(result.rows).length) await cacheSet("official", result);
@@ -320,8 +453,17 @@
       const jobs = [];
       await Promise.race([loadMarket(), new Promise((resolve) => setTimeout(resolve, view.market ? 0 : 1500))]);
       if (stale(bundle.parts.prices, 15 * 60 * 1000)) jobs.push(store("prices", () => fetchPrices(code)).then(() => onUpdate?.()));
+      await loadFundamentals();
+      const shared = etf ? null : sharedRows(code);
+      if (shared) {
+        // 損益與月營收直接用全市場表；資產負債與現金流量的彙總表只有大項，逐檔細項還沒到之前先頂著
+        ["financials", "revenues"].forEach((id) => { bundle.parts[id] = { fetchedAt: Date.now(), schema: SCHEMA[id], rows: shared[id], source: "公開資訊觀測站彙總表" }; });
+        ["cashflows", "balances"].forEach((id) => { if (!bundle.parts[id]?.rows?.length && shared[id].length) bundle.parts[id] = { fetchedAt: 0, rows: shared[id], source: "公開資訊觀測站彙總表（大項）" }; });
+        onUpdate?.();
+      }
       DOMAINS.forEach((domain) => {
         if ((etf && domain.company) || (light && domain.optional)) return;
+        if (shared && (light || domain.id === "financials" || domain.id === "revenues")) return;
         const part = bundle.parts[domain.id];
         if (stale(part, domain.ttl(part?.rows || []), SCHEMA[domain.id])) jobs.push(store(domain.id, async () => ({ schema: SCHEMA[domain.id], rows: await fetchFinMind(domain, code) })));
       });
@@ -401,7 +543,7 @@
     });
     if (isWeb()) return [{ label: "全部", source: "網站發布時的快照", tier: null, asOf: model.technical.date || "", fetchedAt: "", ok: false, na: true, status: "網頁版不能即時抓取" }];
     push("日線", parts.prices?.source || "Yahoo Finance", 2, parts.prices);
-    DOMAINS.forEach((domain) => push(domain.label, "FinMind", 2, parts[domain.id], etf && domain.company));
+    DOMAINS.forEach((domain) => push(domain.label, parts[domain.id]?.source || "FinMind", parts[domain.id]?.source ? 1 : 2, parts[domain.id], etf && domain.company));
     const market = view.market;
     const table = (label, source, item) => rows.push({ label, source, tier: 1, asOf: item?.date || item?.yearMonth || item?.period || "", fetchedAt: stampText(market?.fetchedAt), ok: Boolean(item), na: !item, status: item ? "正常" : "沒有這檔或暫時抓不到" });
     table("官方收盤價（核對）", "證交所／櫃買中心", market?.closes?.[code]);
@@ -774,7 +916,7 @@
   globalScope.TwStockInsightController = {
     renderTab, renderWatchTab, open, modelFor, ready, view,
     // v23 新畫面共用同一套抓取、快取與個人資料
-    loadBundle, loadChain, loadIndustry, loadMarket, loadOfficial, peerGroup, sourceRows, rememberVerdict, cacheGet, cacheSet, getText,
+    loadBundle, loadChain, loadIndustry, loadMarket, loadOfficial, loadFundamentals, backfillFundamentals, sharedRows, peerGroup, sourceRows, rememberVerdict, cacheGet, cacheSet, getText, finmindPrices,
     personal: () => personal, savePersonal
   };
 })(typeof globalThis !== "undefined" ? globalThis : self);

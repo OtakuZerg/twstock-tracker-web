@@ -160,6 +160,21 @@
     return (splits || []).filter((item) => item.date > date).reduce((factor, item) => factor * item.factor, 1);
   }
 
+  // Exchange daily table 證交所與櫃買「個股日成交」：一次一個月，未還原。
+  // 櫃買的成交量單位是仟股；除權或分割會讓前後價格不能比，所以遇到超過漲跌幅限制的跳動，只留跳動之後的資料
+  function parseExchangeDaily(texts, market) {
+    const rows = texts.flatMap((text) => {
+      const body = JSON.parse(text);
+      return (body.tables?.[0]?.data || body.data || []).map((cells) => ({
+        date: `${Number(cells[0].slice(0, 3)) + 1911}-${cells[0].slice(4, 6)}-${cells[0].slice(7, 9)}`,
+        open: num(cells[3]), high: num(cells[4]), low: num(cells[5]), close: num(cells[6]), volume: num(cells[1]) * (market === "上櫃" ? 1000 : 1)
+      }));
+    }).filter((row) => row.open > 0 && row.high > 0 && row.low > 0 && row.close > 0).sort((a, b) => a.date.localeCompare(b.date));
+    let from = 0;
+    rows.forEach((row, at) => { if (at && Math.abs(row.close / rows[at - 1].close - 1) > 0.115) from = at; });
+    return rows.slice(from);
+  }
+
   function parsePriceRows(rows, splits = []) {
     return (rows || []).map((row) => {
       const factor = splitFactor(splits, row.date);
@@ -784,11 +799,11 @@
     };
     const p = priceText;
     const readings = {
-      uptrend: `站上月線、季線與${longName}，季線向上。`,
+      uptrend: `站上月線${longName === "年線" ? "、季線與年線" : "與季線"}，季線向上。`,
       pullback: `仍在季線 ${p(ma60)} 之上，但跌破月線 ${p(ma20)}，短線轉弱、中期架構還在。`,
       rebound: `已站回月線 ${p(ma20)}，但還在季線 ${p(ma60)} 之下，只能算反彈。`,
       correction: `月線 ${p(ma20)}、季線 ${p(ma60)} 都跌破，只剩${longName} ${p(longLine)} 撐住。`,
-      downtrend: `在月線、季線與${longName}之下，賣壓還沒結束。`,
+      downtrend: `在月線${longName === "年線" ? "、季線與年線" : "與季線"}之下，賣壓還沒結束。`,
       range: `均線糾結，月線 ${p(ma20)}、季線 ${p(ma60)}，還沒走出方向。`,
       unknown: `只有 ${rows.length} 個交易日，季線以上的判斷先不做。`
     };
@@ -1112,7 +1127,7 @@
 
   globalScope.TwStockInsight = {
     version: VERSION, YI, num, pct, fmt, signed, priceText, median,
-    parseFinMind, parseYahooChart, parseSplits, stockDividendAdjustments, parsePriceRows, parseCompanyChain, parseIndustryChain, parseYahooProfile,
+    parseFinMind, parseYahooChart, parseSplits, stockDividendAdjustments, parsePriceRows, parseExchangeDaily, parseCompanyChain, parseIndustryChain, parseYahooProfile,
     parseCsv, parseRevenueCsv, parseRevenueJson, parseTwseValuationTable, parseTpexValuationTable, parseCloseTable, parseOfficialIncome, parseWatchlistPaste,
     buildQuarters, trailing, marginVerdict, buildCashflow, buildBalance, buildMonthlyRevenue, revenueSummary, buildValuation, buildDividends,
     buildChips, buildTechnical, assess, buildModel, buildAiPrompt, securityKind, nextReportDates

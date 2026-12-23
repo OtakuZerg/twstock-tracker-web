@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://www.twse.com.tw https://api.finmindtrade.com https://mis.twse.com.tw https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; font-src 'self' data:; media-src 'self' blob: https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex,nofollow,noarchive" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#12171a" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="台股追蹤" />
+  <title>台股追蹤 v25.0</title>
+  <link rel="manifest" href="site.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/app-icon-192.png" />
+  <link rel="stylesheet" href="app_files/ui/stock_insight.css" />
+  <link rel="stylesheet" href="app_files/app/app.css" />
+</head>
+<body>
+<header class="top"><div>
+  <nav aria-label="主選單"><a href="#market">大盤</a><a href="#groups">持股與族群</a><a href="#tools">舊版工具</a></nav>
+  <form class="find" role="search"><input id="find" type="search" autocomplete="off" placeholder="找股票：代號或名稱" aria-label="找股票"><ul id="findList" hidden></ul></form>
+</div></header>
+<div class="fresh" id="fresh"></div>
+<main><h1>台股追蹤</h1><p role="status">第一次打開要先抓全市場資料，約需十幾秒；之後會先顯示上次的資料。</p></main>
+<!-- 不載入 main.js；舊分頁由「舊版工具」另外開 main.html -->
+<script src="app_files/cache_repository.js"></script>
+<script src="app_files/features/stock_insight.js"></script>
+<script src="app_files/tw_market_core.js"></script>
+<script src="app_files/features/stock_framework.js"></script>
+<script src="app_files/features/trade_plan.js"></script>
+<script src="app_files/features/market_risk.js"></script>
+<script src="app_files/features/data_freshness.js"></script>
+<script src="app_files/features/market_events.js"></script>
+<script src="app_files/features/market_fundamentals.js"></script>
+<script src="app_files/features/device_sync.js"></script>
+<script src="app_files/ui/stock_insight_renderer.js"></script>
+<script src="app_files/app/web_feed.js"></script>
+<script src="app_files/app/relay_client.js"></script>
+<!-- 網頁版才會啟用：補上外掛的抓資料與存資料功能 -->
+<script src="app_files/app/web_env.js"></script>
+<script src="app_files/app/live_env.js"></script>
+<script src="app_files/stock_insight_controller.js"></script>
+<script src="app_files/app/market_flow.js"></script>
+<script src="app_files/app/live_source.js"></script>
+<script src="app_files/app/framework_view.js"></script>
+<script src="app_files/app/app_views.js"></script>
+<script src="app_files/app/app.js"></script>
+<script src="app_files/app/device_page.js"></script>
+</body>
+</html>

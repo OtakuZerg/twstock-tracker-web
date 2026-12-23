@@ -5,14 +5,42 @@
 //   新版第一次開啟就生效；網路 3.5 秒內沒回應或離線時才用快取，並在背景更新快取供下次使用。
 //   （v20 以 stale-while-revalidate 讀程式碼，手機每次開啟都先跑上一版，新版要開兩次才生效。）
 // - 內建 state 分片：stale-while-revalidate（版本綁定、體積大，先顯示再背景更新）。
+// - 新首頁的資料檔 data/app/*：不經過快取；畫面自己會把上次整理好的結果存在 IndexedDB，離線時先顯示那一份。
 // - 市場快照 data/live_market.json、snapshot-manifest 與跨站請求完全不經過 service worker 快取，避免舊報價被當成最新。
 const CACHE_PREFIX = "twstock-pages";
-const CACHE_VERSION = "v23.0-pwa-2";
+const CACHE_VERSION = "v25.0-pwa-1";
 const CACHE_NAME = `${CACHE_PREFIX}-${CACHE_VERSION}`;
 const CODE_NETWORK_TIMEOUT_MS = 3500;
+// v25：首頁是 app.html。它需要的檔案先存好；舊版工具大很多，打開過才留一份
+const APP_SHELL_PATHS = [
+  "app.html",
+  "app_files/ui/stock_insight.css",
+  "app_files/app/app.css",
+  "app_files/cache_repository.js",
+  "app_files/features/stock_insight.js",
+  "app_files/tw_market_core.js",
+  "app_files/features/stock_framework.js",
+  "app_files/features/trade_plan.js",
+  "app_files/features/market_risk.js",
+  "app_files/features/data_freshness.js",
+  "app_files/features/market_events.js",
+  "app_files/features/market_fundamentals.js",
+  "app_files/features/device_sync.js",
+  "app_files/ui/stock_insight_renderer.js",
+  "app_files/app/web_feed.js",
+  "app_files/app/relay_client.js",
+  "app_files/app/web_env.js",
+  "app_files/app/live_env.js",
+  "app_files/stock_insight_controller.js",
+  "app_files/app/market_flow.js",
+  "app_files/app/live_source.js",
+  "app_files/app/framework_view.js",
+  "app_files/app/app_views.js",
+  "app_files/app/app.js",
+  "app_files/app/device_page.js"
+];
 const CODE_SHELL_PATHS = [
   "main.html?mode=web",
-  "app_files/tw_market_core.js",
   "app_files/request_broker.js",
   "app_files/source_fallbacks.js",
   "app_files/source_adapters.js",
@@ -22,7 +50,6 @@ const CODE_SHELL_PATHS = [
   "app_files/sources/macro_data_normalizers.js",
   "app_files/web_adapter.js",
   "app_files/theme_regime.js",
-  "app_files/cache_repository.js",
   "app_files/performance_diagnostics.js",
   "app_files/update_reliability.js",
   "app_files/core/source_catalog.js",
@@ -37,14 +64,10 @@ const CODE_SHELL_PATHS = [
   "app_files/ui/technical_workspace_renderer.js",
   "app_files/store/discovery_workspace_selectors.js",
   "app_files/ui/discovery_workspace_renderer.js",
-  "app_files/features/stock_insight.js",
-  "app_files/ui/stock_insight_renderer.js",
-  "app_files/ui/stock_insight.css",
   "app_files/ui/trader_workspace.css",
   "app_files/ui/app_shell.css",
   "app_files/perf_worker.js",
   "app_files/main.js",
-  "app_files/stock_insight_controller.js",
   "app_files/live_sync.js"
 ];
 const DATA_SHELL_PATHS = [
@@ -52,7 +75,7 @@ const DATA_SHELL_PATHS = [
   "data/state_bootstrap.json",
   "data/state_equity_core.json"
 ];
-const REQUIRED_SHELL_PATHS = [...CODE_SHELL_PATHS, ...DATA_SHELL_PATHS];
+const REQUIRED_SHELL_PATHS = [...APP_SHELL_PATHS];
 const OPTIONAL_WARM_CACHE_PATHS = [
   "./",
   "index.html",
@@ -82,10 +105,12 @@ function scopedUrl(path) {
 
 const CACHEABLE_URLS = new Set([
   ...REQUIRED_SHELL_PATHS,
+  ...CODE_SHELL_PATHS,
+  ...DATA_SHELL_PATHS,
   ...OPTIONAL_WARM_CACHE_PATHS,
   ...ON_DEMAND_CACHE_PATHS
 ].map(scopedUrl));
-const CODE_URLS = new Set([...CODE_SHELL_PATHS, "index.html", "web.html", "app_files/changelog.html"].map(scopedUrl));
+const CODE_URLS = new Set([...APP_SHELL_PATHS, ...CODE_SHELL_PATHS, "index.html", "web.html", "app_files/changelog.html"].map(scopedUrl));
 
 function mayCache(request) {
   try {
@@ -154,7 +179,8 @@ async function networkFirstWithTimeout(event, timeoutMs = CODE_NETWORK_TIMEOUT_M
     try {
       return await network;
     } catch (_) {
-      return (await cache.match(scopedUrl("main.html?mode=web"))) || Response.error();
+      const home = /\/main\.html$/.test(new URL(request.url).pathname) ? "main.html?mode=web" : "app.html";
+      return (request.mode === "navigate" && (await cache.match(scopedUrl(home)))) || Response.error();
     }
   }
   let timer = null;
