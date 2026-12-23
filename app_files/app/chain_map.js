@@ -213,7 +213,7 @@
   const loaded = new Map();
   const missed = new Map(); // 沒讀到的產業鏈與時間，一分鐘內不重複要求
   let resets = [];
-  let resetGaps = ["上市", "上櫃"]; // 哪個市場的面額變更與減資還沒讀到；手機的中繼不讀櫃買這兩張表
+  let resetGaps = ["上市", "上櫃"]; // 哪個市場的面額變更與減資還沒讀到；手機要接上中繼才讀得到櫃買這兩張表
   let resetJob = null;
   let context = null;
   let queue = [];

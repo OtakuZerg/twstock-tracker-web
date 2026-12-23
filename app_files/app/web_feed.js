@@ -106,7 +106,7 @@
     /^https:\/\/tw\.stock\.yahoo\.com\/quote\/[0-9A-Z]+\/profile$/,
     /^https:\/\/query1\.finance\.yahoo\.com\/v8\/finance\/(chart\/|spark\?)/,
     /^https:\/\/ic\.tpex\.org\.tw\/(company_chain\.php\?stk_code|introduce\.php\?ic)=[0-9A-Z]+$/,
-    /^https:\/\/www\.tpex\.org\.tw\/www\/zh-tw\/(afterTrading\/(dailyQuotes|tradingStock)|insti\/dailyTrade|margin\/balance)\?/
+    /^https:\/\/www\.tpex\.org\.tw\/www\/zh-tw\/(afterTrading\/(dailyQuotes|tradingStock)|insti\/dailyTrade|margin\/balance|bulletin\/(pvChgRslt|revivt))\?/
   ];
   const isQuote = (url) => RELAY[0].test(url);
 
