@@ -167,7 +167,7 @@
   function dataStatus(status) {
     return `<section class="lead"><h1>資料更新狀態</h1><p>${globalScope.TwStockWebEnv ? "這一頁" : "外掛"}開著時每十分鐘自動檢查一次，交易時段的股價每分鐘更新。關掉一陣子再打開，也會自動補上缺的日子。抓不到時會先沿用上次的資料，並在這裡標出來。</p></section>
       <div class="scroll"><table class="risk"><thead><tr><th>資料</th><th class="text">狀態</th><th class="text">資料日期</th><th class="text">上次更新</th><th class="text">多久更新一次</th></tr></thead><tbody>
-      ${status.items.map((item) => `<tr${item.state === "late" ? ' class="on"' : ""}><th>${esc(item.name)}</th><td class="text wrap">${MARK[item.state]} ${esc(item.label)}${item.error ? `<small>${esc(item.error)}</small>` : ""}</td><td class="text">${esc(item.date || "—")}</td><td class="text">${clock(item.at)}</td><td class="text wrap">${esc(item.rule)}</td></tr>`).join("")}</tbody></table></div>
+      ${status.items.map((item) => `<tr${item.state === "late" ? ' class="on"' : ""}><th>${esc(item.name)}</th><td class="text wrap">${MARK[item.state]} ${esc(item.label)}${item.error ? `<small>${esc(item.error)}</small>` : ""}</td><td class="text" data-label="資料日期">${esc(item.date || "—")}</td><td class="text" data-label="上次更新">${clock(item.at)}</td><td class="text wrap" data-label="更新時間">${esc(item.rule)}</td></tr>`).join("")}</tbody></table></div>
       <p class="note">時間都是台北時間。個股頁最下面另外列出那一檔每項資料的來源與日期；在個股頁按「立即更新」會連那一檔一起重抓。「舊版工具」是另一套程式，資料日期以它自己畫面上寫的為準。</p>`;
   }
 
@@ -191,7 +191,7 @@
     const lead = strong[0].pct <= 0 ? "多數族群都在跌，跌得比較少的是" : "比較強的是";
     const tail = weak[0].pct >= 0 ? "漲得比較少的是" : "比較弱的是";
     const row = (group) => `<tr><th><a href="#group-${group.kind}-${encodeURIComponent(group.name)}">${esc(short(group.name))}</a></th><td>${change(group.pct, 1)}</td><td>${group.up}／${group.count}</td><td class="text"><a href="#stock-${esc(group.best.code)}">${esc(group.best.name)}</a> ${change(group.best.pct, 1)}</td><td class="text"><a href="#stock-${esc(group.worst.code)}">${esc(group.worst.name)}</a> ${change(group.worst.pct, 1)}</td></tr>`;
-    const table = (title, list) => `<div><h3>${title}</h3><div class="scroll"><table><thead><tr><th>族群</th><th>漲跌</th><th>上漲檔數</th><th class="text">最強</th><th class="text">最弱</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div></div>`;
+    const table = (title, list) => `<div><h3>${title}</h3><div class="scroll fit"><table><thead><tr><th>族群</th><th>漲跌</th><th>上漲<wbr>檔數</th><th class="text">最強</th><th class="text">最弱</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div></div>`;
     return `<section id="strength"><h2>${s.live ? "今天" : "最近一個交易日"}的族群強弱</h2>
         <p>${esc(when)}：${lead}${say(strong)}，${tail}${say(weak)}。${s.count} 檔裡有 ${s.up} 檔上漲，漲跌中位數 ${change(s.all, 1)}。</p>
         <div class="two" style="margin-top:14px">${table("最強的五個產業", s.industries.slice(0, 5))}${table("最弱的五個產業", s.industries.slice(-5).reverse())}</div>
@@ -230,7 +230,7 @@
     const margin = flow.today.margin;
     const later = !data.marginDate;
     return `<section id="chips"><h2>三大法人買賣超</h2>
-        <div class="scroll"><table><thead><tr><th>${esc(dateText(data.date))}</th>${flow.both ? "<th>上市加上櫃</th>" : ""}<th>上市</th><th>上櫃</th><th>${span(data)}${flow.bothWeek ? "" : "（上市）"}</th></tr></thead><tbody>
+        <div class="scroll fit"><table><thead><tr><th>${esc(dateText(data.date))}</th>${flow.both ? "<th>上市加上櫃</th>" : ""}<th>上市</th><th>上櫃</th><th>${span(data)}${flow.bothWeek ? "" : "（上市）"}</th></tr></thead><tbody>
         ${flow.rows.map(([name, total, listed, otc, five]) => `<tr><th>${name}</th>${flow.both ? `<td><b>${yi(total)}</b></td>` : ""}<td>${yi(listed)}</td><td>${yi(otc)}</td><td>${yi(five, 0)}</td></tr>`).join("")}</tbody></table></div>
         <dl class="stats" style="margin-top:14px">
           <div><dt>融資餘額（上市）</dt><dd>${fmt(margin?.balance / 1e8, 0)} 億<small>${later ? "前一個交易日，今天的約 20:30 後公布" : `比前一天 ${yi(margin?.change, 1)}`}</small></dd></div>
@@ -270,7 +270,7 @@
         <p>美國時間 ${esc(dateText(date))} ${state}：${names.length} 檔裡有 ${names.filter((row) => row.pct > 0).length} 檔上漲。</p>
         <dl class="stats">${indices.map((row) => `<div><dt>${esc(row.name)}</dt><dd>${fmt(row.price, 0)}<small>${change(row.pct, 2)}</small>${old(row)}</dd></div>`).join("")}</dl>
         ${gaps.length ? `<p style="margin-top:14px">${gaps.map((item) => `${item.name} ADR 換算台股約 ${esc(I.priceText(item.gap.value))} 元，比 <a href="#stock-${item.code}">${item.code}</a> 收盤 ${esc(I.priceText(item.close))} 元${item.gap.pct >= 0 ? "高" : "低"} ${fmt(Math.abs(item.gap.pct), 1)}%。`).join("<br>")}</p>` : ""}
-        <div class="scroll" style="margin-top:14px"><table><thead><tr><th>股票</th><th>漲跌</th><th>價格（美元）</th><th class="text">和台股的關係</th></tr></thead><tbody>${names.map((row) => `<tr><th>${esc(row.name)}<small>${esc(row.symbol)}</small></th><td>${change(row.pct, 1)}${old(row)}</td><td>${fmt(row.price, 2)}</td><td class="text">${esc(row.relation)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="scroll fit" style="margin-top:14px"><table><thead><tr><th>股票</th><th>漲跌</th><th>價格（美元）</th><th class="text">和台股的關係</th></tr></thead><tbody>${names.map((row) => `<tr><th>${esc(row.name)}<small>${esc(row.symbol)}</small></th><td>${change(row.pct, 1)}${old(row)}</td><td>${fmt(row.price, 2)}</td><td class="text">${esc(row.relation)}</td></tr>`).join("")}</tbody></table></div>
         <p class="note" style="margin-top:8px">資料來自 ${esc(world.usSource || "上次存檔")}，不含盤前盤後。ADR 長期比台股貴一段，看差距有沒有變大比看有沒有溢價有用。美股前一晚的漲跌多半反映在台股開盤的跳空，不代表開盤後會繼續同方向。</p></section>`;
   }
 
@@ -283,7 +283,7 @@
     const cell = (value, old, date) => `<td>${lotsText(value)}${Number.isFinite(value) && Number.isFinite(old) ? `<small>比 ${esc(dateText(date))} ${esc(I.signed(value - old, 0, ""))}</small>` : ""}</td>`;
     const day = (row) => (row ? `<small>${esc(dateText(row.date))}</small>` : "");
     return `<section id="positions"><h2>期貨與選擇權未平倉</h2>
-        <div class="scroll"><table><thead><tr><th>口數</th><th>台指期（大台）${day(now)}</th><th>選擇權買權${day(nowOption)}</th><th>選擇權賣權${day(nowOption)}</th></tr></thead><tbody>
+        <div class="scroll fit"><table><thead><tr><th>口數</th><th>台指期（大台）${day(now)}</th><th>選擇權買權${day(nowOption)}</th><th>選擇權賣權${day(nowOption)}</th></tr></thead><tbody>
         ${ROLES.map(([role, name]) => `<tr><th>${name}</th>${cell(now?.[role], before?.[role], before?.date)}${cell(nowOption?.[role]?.call, beforeOption?.[role]?.call, beforeOption?.date)}${cell(nowOption?.[role]?.put, beforeOption?.[role]?.put, beforeOption?.date)}</tr>`).join("")}</tbody></table></div>
         <p class="note" style="margin-top:8px">增減是淨口數的變化，正數代表往多單方向。外資的期貨空單常是替手上股票避險，不能單獨當成看空。買權淨多單偏向看漲，賣權淨多單偏向看跌或避險；選擇權口數沒有分履約價，不能換算成金額。</p></section>`;
   }
@@ -333,7 +333,7 @@
     const state = (item) => (item.on === null ? "資料不足" : item.on ? "● 出現" : "○ 沒有");
     return `<section id="risk"><h2>風險提醒：${on.length ? on.map((item) => esc(item.name)).join("、") : "目前沒有條件出現"}</h2>
         <div class="scroll"><table class="risk"><thead><tr><th>條件</th><th class="text">狀態</th><th class="text">目前</th><th class="text">過去出現後怎麼樣</th></tr></thead><tbody>
-        ${list.map((item) => `<tr${item.on ? ' class="on"' : ""}><th>${esc(item.name)}<small>${esc(item.meaning)}</small></th><td class="text">${state(item)}</td><td class="text wrap">${esc(item.current)}</td><td class="text wrap"><b>${esc(item.verdictText)}</b>　${esc(item.tested)}</td></tr>`).join("")}</tbody></table></div>
+        ${list.map((item) => `<tr${item.on ? ' class="on"' : ""}><th>${esc(item.name)}<small>${esc(item.meaning)}</small></th><td class="text">${state(item)}</td><td class="text wrap" data-label="目前">${esc(item.current)}</td><td class="text wrap" data-label="過去"><b>${esc(item.verdictText)}</b>　${esc(item.tested)}</td></tr>`).join("")}</tbody></table></div>
         <p class="note" style="margin-top:8px">條件來自你的操盤筆記。回測用加權指數 2001 年到 2026 年 12 月，不含成本。${esc(globalThis.TwStockMarketRisk.BASE)}。這是提醒，不是買賣建議。</p></section>`;
   }
 

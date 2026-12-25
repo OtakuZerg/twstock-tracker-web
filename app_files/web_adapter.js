@@ -493,6 +493,7 @@
       .web-app-install-notice{position:fixed;z-index:10000;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));left:max(14px,env(safe-area-inset-left));margin:auto;max-width:620px;display:flex;gap:12px;align-items:center;padding:13px 14px;border:1px solid rgba(11,109,119,.28);border-radius:16px;background:#ffffff;color:#211a14;box-shadow:0 16px 40px rgba(35,26,17,.2);font:600 .84rem/1.45 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif}
       .web-app-install-notice span{flex:1}.web-app-install-notice button{border:1px solid rgba(11,109,119,.3);border-radius:10px;background:#0b6d77;color:#fff;padding:8px 11px;font:inherit;cursor:pointer}.web-app-install-notice .dismiss{background:#fff;color:#6f6356}
       @media(max-width:560px){.web-app-install-notice{align-items:flex-start;flex-wrap:wrap}.web-app-install-notice span{flex-basis:100%}}
+      @media(max-width:600px){.web-app-install-notice{bottom:calc(84px + env(safe-area-inset-bottom))}}
     `;
     document.head.appendChild(style);
 

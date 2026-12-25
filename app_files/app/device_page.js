@@ -121,6 +121,7 @@
     main.innerHTML = web
       ? `<section class="lead"><h1>設定</h1></section>${installBlock()}${takeIn()}${holdingsForm(data.holdings)}${relay}${feedBlock(manifest)}${takeOut(packed)}`
       : `<section class="lead"><h1>在手機上用</h1></section>${phoneSteps()}${takeOut(packed)}${relay}${takeIn()}`;
+    document.querySelector("#view").scrollTop = 0; // 手機捲動的是 #view，寬螢幕是整頁
     scrollTo(0, 0);
   }
 

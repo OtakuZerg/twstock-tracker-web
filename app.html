@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#12171a" media="(prefers-color-scheme: dark)" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="台股追蹤" />
-  <title>台股追蹤 v26.5</title>
+  <title>台股追蹤 v26.6</title>
   <link rel="manifest" href="site.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/app-icon-192.png" />
@@ -22,8 +22,10 @@
   <nav aria-label="主選單"><a href="#market">大盤</a><a href="#world">籌碼夜盤</a><a href="#groups">持股與族群</a><a href="#chains">產業地圖</a><a href="#tools">舊版工具</a></nav>
   <form class="find" role="search"><input id="find" type="search" autocomplete="off" placeholder="找股票：代號或名稱" aria-label="找股票"><ul id="findList" hidden></ul></form>
 </div></header>
+<div id="view">
 <div class="fresh" id="fresh"></div>
 <main><h1>台股追蹤</h1><p role="status">第一次打開要先抓全市場資料，約需十幾秒；之後會先顯示上次的資料。</p></main>
+</div>
 <!-- 不載入 main.js；舊分頁由「舊版工具」另外開 main.html -->
 <script src="app_files/cache_repository.js"></script>
 <script src="app_files/features/stock_insight.js"></script>
@@ -35,6 +37,7 @@
 <script src="app_files/features/market_events.js"></script>
 <script src="app_files/features/market_fundamentals.js"></script>
 <script src="app_files/features/device_sync.js"></script>
+<script src="app_files/ui/viewport_settle.js"></script>
 <script src="app_files/ui/stock_insight_renderer.js"></script>
 <script src="app_files/app/web_feed.js"></script>
 <script src="app_files/app/relay_client.js"></script>

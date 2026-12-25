@@ -11,6 +11,37 @@
   const main = document.querySelector("main");
   const input = document.querySelector("#find");
   const list = document.querySelector("#findList");
+  const view = document.querySelector("#view");
+  // 手機只有中間的 #view 捲動，寬螢幕捲動整頁
+  const scroller = () => (getComputedStyle(view).overflowY === "auto" ? view : document.scrollingElement);
+  const TABLES = ".scroll, .si-table-wrap";
+  let touching = false;
+  let movedAt = 0;
+  let waiting = 0;
+
+  // 資料陸續到齊時會重畫。手指還在畫面上或還在滑動就等停下來，不然會打斷滑動
+  function whenStill(run) {
+    clearTimeout(waiting);
+    if (!touching && Date.now() - movedAt > 250) run();
+    else waiting = setTimeout(() => whenStill(run), 150);
+  }
+
+  // 重畫前記住位置，重畫後還原：以畫面上最近的標題對齊，上面多出一段內容也不會跳走；表格左右滑到哪也留著
+  function holdPlace() {
+    const box = scroller();
+    const place = box.scrollTop;
+    const topOf = (node) => node.getBoundingClientRect().top;
+    const heading = Array.from(main.querySelectorAll("h2")).filter((node) => topOf(node) < innerHeight / 2).pop();
+    const mark = heading && { text: heading.textContent, top: topOf(heading) };
+    const sides = Array.from(main.querySelectorAll(TABLES), (node) => node.scrollLeft);
+    return () => {
+      box.scrollTop = place;
+      const same = place > 0 && mark && Array.from(main.querySelectorAll("h2")).find((node) => node.textContent === mark.text);
+      if (same) box.scrollTop += topOf(same) - mark.top;
+      const tables = main.querySelectorAll(TABLES);
+      if (tables.length === sides.length) tables.forEach((node, index) => { node.scrollLeft = sides[index]; });
+    };
+  }
   const W = globalThis.TwStockFrameworkView;
   const P = globalThis.TwStockTradePlan;
   const ui = { days: 120, metric: "inst5", sort: "", open: new Set() };
@@ -102,7 +133,7 @@
       // 正在打字時不重畫；多個來源同時到只畫一次
       if (main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select")) { clearTimeout(queued); queued = setTimeout(() => show(item), 1500); return; }
       clearTimeout(queued);
-      queued = setTimeout(() => { if (own === turn) paintStock(item, row); }, 120);
+      queued = setTimeout(() => whenStill(() => { if (own === turn) paintStock(item, row); }), 120);
     };
     const item = await source.stock(code, show);
     if (own !== turn) return;
@@ -112,9 +143,9 @@
 
   function paintStock(item, row) {
     main.querySelectorAll("[data-insight-section]").forEach((node) => (node.open ? ui.open.add(node.dataset.insightSection) : ui.open.delete(node.dataset.insightSection)));
-    const place = scrollY;
     const saved = main.querySelector("#planForm");
     if (saved?.contains(document.activeElement)) return; // 正在填計畫時不重畫
+    const restore = holdPlace();
     main.innerHTML = V.stock(item, { ...ui, group: data.industries.find((group) => group.name === row?.industry) });
     draw.levels = () => { item.plan = source.item(item.model.code).plan; draw.run(); };
     draw.run = () => {
@@ -126,7 +157,7 @@
       if (item.marginDays.length) V.drawLine(document.querySelector("#marginChart"), item.marginDays, "張");
     };
     if (document.querySelector("#stockChart")) draw.run();
-    scrollTo(0, place);
+    restore();
   }
 
   async function showCompare(a, b) {
@@ -147,7 +178,8 @@
 
   function route(keep = false) {
     const hash = decodeURIComponent(location.hash.slice(1)) || "market";
-    const place = scrollY;
+    const restore = keep ? holdPlace() : () => { scroller().scrollTop = 0; };
+    clearTimeout(waiting);
     turn += 1;
     const [kind, second, ...rest] = hash.split("-");
     screen = kind;
@@ -165,7 +197,7 @@
     else if (kind === "market") showMarket();
     else return;
     if (kind !== "stock") draw.run();
-    scrollTo(0, keep ? place : 0);
+    restore();
   }
 
   function suggest() {
@@ -240,8 +272,9 @@
     if (!now.data || !data) return;
     data = now.data;
     stocks = new Map(now.rows.map((row) => [row.code, row]));
-    const busy = main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select") || Boolean(document.querySelector("#importText")?.value); // 已貼上還沒送出的清單不能被重畫清掉
-    if (/^(market|world|group|groups|chain|chains)$/.test(screen) && !busy) route(true);
+    const busy = () => main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select") || Boolean(document.querySelector("#importText")?.value); // 已貼上還沒送出的清單不能被重畫清掉
+    const whole = () => /^(market|world|group|groups|chain|chains)$/.test(screen);
+    if (whole()) whenStill(() => { if (whole() && !busy()) route(true); });
     if (screen === "stock" && stockDate && data.date > stockDate) { reloadStock(openCode()); return; }
     // 個股頁只換價格和試算，不整頁重畫
     const price = document.querySelector("#livePrice");
@@ -255,6 +288,24 @@
   paintFresh();
   let width = innerWidth;
   addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; draw.run(); } });
+
+  // 表格右邊還有欄位時加上淡出，滑到底就拿掉
+  const edge = (box) => box.classList.toggle("more-right", box.scrollWidth - box.clientWidth - box.scrollLeft > 4);
+  const edges = () => main.querySelectorAll(TABLES).forEach(edge);
+  let edging = 0;
+  new MutationObserver(() => { cancelAnimationFrame(edging); edging = requestAnimationFrame(edges); }).observe(main, { childList: true, subtree: true });
+  addEventListener("resize", edges);
+  main.addEventListener("scroll", (event) => { if (event.target.matches?.(TABLES)) edge(event.target); }, { capture: true, passive: true });
+  main.addEventListener("toggle", edges, true);
+  const moved = () => { movedAt = Date.now(); };
+  view.addEventListener("scroll", moved, { capture: true, passive: true });
+  addEventListener("scroll", moved, { passive: true });
+  // 按到的元素如果中途被換掉，放開的事件只會送到那個元素，所以直接在它身上聽
+  const lifted = (event) => { touching = event.touches.length > 0; moved(); };
+  document.addEventListener("touchstart", (event) => {
+    touching = true;
+    for (const type of ["touchend", "touchcancel"]) event.target.addEventListener(type, lifted, { passive: true, once: true });
+  }, { passive: true });
 
   Promise.all([source.market(), source.stocks()]).then(([market, rows]) => {
     data = source.current?.().data || market;

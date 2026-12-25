@@ -5610,6 +5610,13 @@ th.num {
     touch-action: pan-x;
     -webkit-overflow-scrolling: touch;
   }
+  .main-tab-nav .tab-link {
+    flex: none;
+    align-self: center;
+    padding: 14px 8px; /* 不加寬度會一字一行，把整條選單撐高一倍 */
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
   .main-tab-nav .tab-btn {
     flex: 0 0 82px;
     min-width: 82px;
