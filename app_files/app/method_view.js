@@ -1,0 +1,102 @@
+"use strict";
+
+/*
+ * Long-term method view (v26.9)
+ * 個股頁的「長線怎麼做」與心法頁。規則在 features/long_method.js，出處在 features/method_principles.js。
+ */
+{
+  const I = globalThis.TwStockInsight;
+  const { esc, table } = globalThis.TwStockInsightRenderer;
+  const M = globalThis.TwStockLongMethod;
+  const P = globalThis.TwStockMethodPrinciples;
+  const { priceText, signed, fmt } = I;
+  const more = (id, label, body, open) => `<details class="more" data-insight-section="${id}"${open?.has(id) ? " open" : ""}><summary>${esc(label)}</summary>${body}</details>`;
+  const plus = (value) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+  const state = (on) => (on === null ? "資料不足" : on ? "● 出現" : "○ 沒有");
+
+  /* ---------- Stock card 個股 ---------- */
+
+  const span = (list) => { const [low, high] = list.map(Math.abs).sort((a, b) => a - b); return `${low.toFixed(1)} 到 ${high.toFixed(1)} 點`; };
+
+  // 信賴區間跨過 0 就說差不多，不說比較好或比較差
+  function record(zone) {
+    const sure = zone.range[0] * zone.range[1] > 0;
+    const edge = sure ? `平均比同期其他股票${zone.edge > 0 ? "多" : "少"} ${Math.abs(zone.edge).toFixed(1)} 點（95% 信賴區間 ${span(zone.range)}）` : "平均和同期其他股票差不多";
+    return `過去在這種位置買進、抱一年，${edge}，賺錢的占 ${zone.win}%（所有股票 ${M.BASE.win}%），中途曾比買進價低三成以上的占 ${zone.drop}%（所有股票 ${M.BASE.drop}%）。`;
+  }
+
+  const source = (by) => `<a href="${esc(by.url)}" target="_blank" rel="noopener noreferrer">${esc(by.show)} EP${by.ep}</a> ${esc(by.speaker)}，${esc(by.date)}，${esc(by.at)}`;
+  const episodes = (list) => [...new Set(list.map((by) => by.show))].map((show) => `${show} ${new Set(list.filter((by) => by.show === show).map((by) => by.ep)).size} 集`).join("、");
+  const rule = (item) => `<li><b>${esc(item.text)}</b><p><span class="state">${esc(P.VERDICT[item.tested[0]])}</span>${esc(item.tested[1])}</p><details><summary>出處：${esc(episodes(item.by))}</summary><ul>${item.by.map((by) => `<li>${source(by)}</li>`).join("")}</ul></details></li>`;
+
+  const RULES = {
+    etf: ["index", "dip-index", "stay", "total-return", "overlap"], high: ["flowers", "accumulate", "batches"], trend: ["batches", "accumulate", "stay"], quarter: ["accumulate", "batches"],
+    year: ["growth", "no-knife", "three-reasons"], hot: ["hot", "batches", "size"], weak: ["no-knife", "growth", "wrong"], "": ["reason", "batches"]
+  };
+
+  function analyse(item) {
+    const quoted = item.quote && `${item.quote.sourceDate}` >= String(item.model.technical.date);
+    return M.read({ model: item.model, framework: item.framework, rows: item.rows || [], price: quoted ? item.quote.price : null });
+  }
+
+  const summary = (item) => esc(analyse(item).headline);
+
+  function card(item) {
+    const r = analyse(item);
+    const etf = r.company.id === "etf";
+    const used = [...new Set([...RULES[etf ? "etf" : r.place.id], "no-ma-exit", "three-reasons"])].map(P.of);
+    const found = r.reviews.filter((row) => row.on).length;
+    const missing = r.reviews.filter((row) => row.on === null).length;
+    const tally = [found ? `出現 ${found} 項` : missing === r.reviews.length ? "" : "目前沒有", missing ? `${missing} 項資料不足` : ""].filter(Boolean).join("，");
+    return `<section id="long"><h2>長線怎麼做：${esc(r.company.name)}</h2>
+        <p><b>${esc(r.headline)}</b></p>
+        <p class="note">${esc(r.company.text)}${r.zone && !etf ? esc(record(r.zone)) : ""}</p>
+        ${r.prices.length ? `<h3>${etf ? "參考價位" : "買賣價位"}</h3><table class="ladder"><thead><tr><th>價位</th><th>價格</th><th>離現價</th></tr></thead><tbody>${r.prices.map((row) => `<tr${row.id === "now" ? ' class="now"' : ""}><th>${esc(row.name)}${row.meaning ? `<small>${esc(row.meaning)}</small>` : ""}</th><td>${esc(priceText(row.price))}</td><td>${row.id === "now" ? "" : esc(signed(row.distance))}</td></tr>`).join("")}</tbody></table>
+        <p class="note">${etf ? "" : "決定要買時，預設分三次、每月一次。"}均線用沒有還原股息的收盤價。</p>` : ""}
+        ${etf ? "" : `<h3>什麼時候該檢討：${tally}</h3>
+        <table class="ladder"><thead><tr><th>訊號</th><th>狀態</th></tr></thead><tbody>${r.reviews.map((row) => `<tr><th>${esc(row.name)}${row.on === null ? "" : `<small>${esc(row.text)}</small>`}</th><td>${row.on ? `<b>${state(row.on)}</b>` : state(row.on)}</td></tr>`).join("")}</tbody></table>
+        <p class="note">出現時先回頭看買進理由，不等於要賣。長線只有三種情況才賣：基本面變了、短線投機的時間到了、有更好的選擇。</p>`}
+        ${r.place.id && !etf ? more("longshort", "如果是短線、融資或槓桿", `<p>這種部位要先設停損，不能用上面的長線規則。常見的線是月線 ${esc(priceText(r.place.month))}；謝孟恭會設在月線下方一點，朱家泓短線用 5 日線或 10 日線。價格可以填進下面的「我的交易計畫」。</p>`, item.open) : ""}
+        ${more("longrules", `用到的 ${used.length} 條心法與出處`, `<ul class="rules">${used.map(rule).join("")}</ul>`, item.open)}
+        <p class="note"><a href="#method"><b>看全部 ${P.PRINCIPLES.length} 條心法與回測</b></a>　這是整理規則和風險提醒，不是買賣建議。</p></section>`;
+  }
+
+  /* ---------- Method page 心法頁 ---------- */
+
+  const HOLD = [["0050，跌破月線", 17.0, 4.2], ["0050，跌破季線", 16.7, 9.5], ["0050，跌破年線", 15.0, 11.2], ["台積電，跌破月線", 15.9, -5.8], ["台積電，跌破季線", 15.9, 1.8], ["台積電，跌破年線", 19.1, 8.9]];
+  const WAYS = [["一次買", 12.2, -36], ["分三個月，每月一次", 10.8, -34], ["等回到季線再買", 10.2, -34, "最多等半年"], ["越跌越買", 7.1, -27, "跌 10%、20% 各加一次"]];
+
+  const FALLS = [["所有日子", 9.2, 68, ""], ["離一年高點跌 15% 以上", 14.5, 79, "13 段"], ["離一年高點跌 20% 以上", 19.2, 83, "10 段"], ["離一年高點跌 30% 以上", 25.7, 85, "5 段"], ["跌破還在往上的年線", 6.9, 63, "16 段"], ["在往下的年線之下", 18.4, 85, "12 段"]];
+
+  function page() {
+    const all = P.PRINCIPLES.flatMap((item) => item.by);
+    const count = (show) => new Set(all.filter((by) => by.show === show).map((by) => by.ep)).size;
+    const zones = Object.entries(M.ZONES).map(([, zone]) => [esc(zone.name), `${plus(zone.edge)} 點<small>${zone.range.map((value) => fmt(value, Math.abs(value) < 0.1 ? 2 : 1)).join(" 到 ")}</small>`, `${zone.win}%`, `${zone.drop}%`]);
+    return `<section class="lead"><h1>長線心法與買賣價位</h1>
+        <p>整理自股癌（謝孟恭）${count("股癌")} 集和兆華與股惑仔（李兆華主持，說法屬於當集來賓）${count("兆華與股惑仔")} 集，共 ${P.PRINCIPLES.length} 條。以長期投資為主，技術面只用來看買賣價位；每檔股票的個股頁會自動套用。</p></section>
+      <section><h2>用台股歷史檢驗後，最重要的四件事</h2><ol class="steps">
+        <li><b>強勢股不必等拉回。</b>收盤創一年新高、還沒過熱的股票，之後一年平均比同期股票多 4.8 點，中途跌三成以上的也最少。</li>
+        <li><b>跌很多不等於便宜。</b>離一年高點跌三成以上的股票，之後一年平均少 4.6 點。比月線低 15% 時買進，2014 年以後沒有優勢；回到年線附近買，也沒有比平常好。跌破年線的股票，之後一年平均也落後。這幾項只看股價，還沒有加上「公司基本面好」這個條件。</li>
+        <li><b>長期部位不要用均線停損。</b>0050 和台積電照月線、季線或年線進出，年化報酬都比抱著低。</li>
+        <li><b>分批是為了少賠，不是為了多賺。</b>分三個月買，平均報酬略低，最差的情況也略輕。</li></ol></section>
+      <section><h2>買在哪個位置，一年後差多少</h2>
+        <div class="scroll">${table(["買進時的位置", "比同期多", "賺錢", "中途跌三成"], [...zones, ["所有股票", `平均 ${plus(M.BASE.mean)}%`, `${M.BASE.win}%`, `${M.BASE.drop}%`]])}</div>
+        <p class="note">漲得太急：比月線高 15% 或比年線高 50% 以上。弱勢：在年線之下，或離一年最高收盤跌三成以上。「中途跌三成」是一年內曾比買進價低三成以上。小字是 95% 信賴區間，跨過 0 代表分不出好壞。</p></section>
+      <section><h2>大盤跌深時買，一年後差多少</h2>
+        ${table(["加權指數的位置", "一年後平均", "收高的比例"], FALLS.map(([name, mean, win, spells]) => [`${esc(name)}${spells ? `<small>${spells}</small>` : ""}`, `${plus(mean)}%`, `${win}%`]))}
+        <p class="note">這是大盤，不是個股：大盤跌深後買追蹤大盤的 ETF，過去一年後多半比平常好；個股跌深反而落後。1998 年以來只有這幾段，跌 20% 以上時買進，最差的一次一年後還賠 49%。沒有算股息。</p></section>
+      <section><h2>抱著，還是跌破均線就賣</h2>
+        ${table(["均線", "抱著，年化", "照均線，年化"], HOLD.map(([name, hold, sell]) => [esc(name), `${plus(hold)}%`, `${plus(sell)}%`]))}
+        <p class="note">含息，並扣手續費和交易稅。0050 從 2009 年、台積電從 2000 年算起；均線要先累積天數，所以各列起算日不同。「照均線」是收盤跌破就賣、站回就買。這兩檔是事後看表現好的標的，不能套到走下坡的公司，所以抱著的前提是定期檢查基本面。</p></section>
+      <section><h2>怎麼買，一年後差多少</h2>
+        ${table(["買法", "平均", "最差的一成"], WAYS.map(([name, mean, low, how]) => [`${esc(name)}${how ? `<small>${esc(how)}</small>` : ""}`, `${plus(mean)}%`, `${plus(low)}%`]))}
+        <p class="note">「最差的一成」是一百次裡最差的十次，至少賠這麼多。「越跌越買」先買三分之一，跌 10% 和 20% 再各加三分之一。開始買的時候，股價在往上的年線之上。還沒買進的錢算現金，不計利息。</p></section>
+      ${P.GROUPS.map(([id, name]) => `<section><h2>${esc(name)}</h2><ul class="rules">${P.PRINCIPLES.filter((item) => item.group === id).map(rule).join("")}</ul></section>`).join("")}
+      <section><h2>資料與限制</h2><ul>
+        <li>回測用 1,095 檔目前上市的普通股，2000 年 1 月到 2026 年 12 月 24 日的 Yahoo 還原日線，只算近 60 日平均成交 5,000 萬元以上的日子，隔天收盤買進。已經下市的股票和上櫃股票不在裡面，結果會偏樂觀。</li>
+        <li>同時檢驗很多條件時，有些差別只是巧合。校正以後仍站得住的是「創一年新高」比較好、「離高點跌三成以上」比較差；「弱勢」比較差，但剛好在邊緣；「季線附近」「年線附近」和「漲得太急」都分不出好壞。過去的統計不代表以後。</li>
+        <li>心法是重述，不是原話。股癌的段落來自第三方整理的機器逐字稿，時間是段落範圍；兆華與股惑仔來自官方節目說明，說明只有一兩句話，細節要點連結去聽；2021 年 6 月到 2022 年初的說明多半只有題目，沒有寫出做法，所以收得少。原節目都說明內容不是投資建議，這裡也不是。</li></ul></section>`;
+  }
+
+  globalThis.TwStockMethodView = { card, page, summary };
+}

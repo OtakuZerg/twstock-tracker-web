@@ -10,6 +10,7 @@
   const F = globalThis.TwStockFramework;
   const { esc, change, move, table } = R;
   const { fmt, signed, priceText } = I;
+  const L = globalThis.TwStockMethodView;
   const ok = Number.isFinite;
   const yi = (value, digits = 1) => (ok(value) ? fmt(value / 1e8, digits) : "缺");
   const pct = (value, digits = 1) => (ok(value) ? `${fmt(value, digits)}%` : "缺");
@@ -271,9 +272,10 @@
     return `<section class="stock-head"><div><p class="muted">${meta}</p><h1>${esc(m.name)}</h1></div>
         <p class="price" id="livePrice">${head.html}</p></section>
       ${item.pending ? `<p class="note" role="status">${esc(item.pending)}</p>` : ""}
-      <dl class="sum">${etf ? "" : `<dt>分類</dt><dd>${waiting ? (item.limited ? "FinMind 每小時免費額度用完了，財報補齊後才分類，約一小時後再打開。" : "財報還在讀取，讀完才分類。") : `${grade(f.grade)} <b>${esc(f.grade.text)}</b><br>${esc(f.grade.reasons.join("；"))}`}</dd>${waiting || !f.risks.length ? "" : `<dt>最大風險</dt><dd>${esc(f.risks[0])}</dd>`}`}<dt>接下來看什麼</dt><dd>${esc(f.next.join("；"))}</dd></dl>
-      <nav class="seg jump" aria-label="個股內容"><a href="#chart" data-jump>線型</a>${item.live ? '<a href="#plan" data-jump>我的計畫</a><a href="#news" data-jump>公告</a>' : ""}${etf ? "" : '<a href="#ask" data-jump>5 個問題</a><a href="#five" data-jump>5 大檢查</a><a href="#industry" data-jump>產業</a><a href="#verify" data-jump>財務驗證</a><a href="#value" data-jump>估值</a>'}<a href="#tech" data-jump>賣壓</a><a href="#chips" data-jump>籌碼</a></nav>
+      <dl class="sum">${etf ? "" : `<dt>分類</dt><dd>${waiting ? (item.limited ? "FinMind 每小時免費額度用完了，財報補齊後才分類，約一小時後再打開。" : "財報還在讀取，讀完才分類。") : `${grade(f.grade)} <b>${esc(f.grade.text)}</b><br>${esc(f.grade.reasons.join("；"))}`}</dd>${waiting || !f.risks.length ? "" : `<dt>最大風險</dt><dd>${esc(f.risks[0])}</dd>`}`}<dt>接下來看什麼</dt><dd>${esc(f.next.join("；"))}</dd><dt>長線怎麼做</dt><dd>${L.summary(item)}<a href="#long" data-jump>看買賣價位</a></dd></dl>
+      <nav class="seg jump" aria-label="個股內容"><a href="#chart" data-jump>線型</a><a href="#long" data-jump>買賣價位</a>${item.live ? '<a href="#plan" data-jump>我的計畫</a><a href="#news" data-jump>公告</a>' : ""}${etf ? "" : '<a href="#ask" data-jump>5 個問題</a><a href="#five" data-jump>5 大檢查</a><a href="#industry" data-jump>產業</a><a href="#verify" data-jump>財務驗證</a><a href="#value" data-jump>估值</a>'}<a href="#tech" data-jump>賣壓</a><a href="#chips" data-jump>籌碼</a></nav>
       <section id="chart"><div class="bar"><div><h2>線型：${esc(t.stageLabel || "資料不足")}</h2></div>${ranges(ui.days)}</div><div class="chart" id="stockChart"></div></section>
+      ${L.card(item)}
       ${item.live ? `<section id="plan"><h2>我的交易計畫</h2>${planSection(item, head.price)}</section>` : ""}
       ${item.live ? `<section id="news"><h2>公告</h2>${announcements(item)}</section>` : ""}
       ${etf ? "" : `<section id="ask"><h2>5 個問題看懂公司</h2>${asks.rows}${more("notes", "補上你查到的", asks.form, item.open)}</section>

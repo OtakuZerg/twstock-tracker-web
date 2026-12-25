@@ -191,6 +191,7 @@
     else if (kind === "group") showGroup(second, rest.join("-"));
     else if (kind === "groups") (data.mine[0] ? showGroup("mine", data.mine[0].name) : showGroup("industry", data.industries[0].name));
     else if (kind === "chains" || kind === "chain") showChain(second, rest.join("-"));
+    else if (kind === "method") { mark("#market"); main.innerHTML = globalThis.TwStockMethodView.page(); draw.run = () => {}; }
     else if (kind === "tools") { mark("#tools"); main.innerHTML = V.tools(source.live); draw.run = () => {}; }
     else if (kind === "data" && source.status) { mark("#data"); draw.run = () => {}; paintFresh(); }
     else if (kind === "world" && source.world) showWorld();

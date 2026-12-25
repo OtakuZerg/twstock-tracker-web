@@ -106,3 +106,7 @@ section>h2+*{margin-top:8px}.si-table-wrap{overflow-x:auto}
 @media(max-width:700px){.watchlist li{grid-template-columns:1fr auto}.watchlist li>span:last-child{grid-column:1/-1}}
 
 .risk small{display:block;color:var(--muted);font-weight:400}.risk tr.on th,.risk tr.on td:nth-child(2){font-weight:700}.risk td.wrap{min-width:180px}
+/* 長線心法 */
+.ladder{max-width:760px}.ladder th{white-space:normal}.ladder td{vertical-align:top}.ladder tr.now{background:var(--soft)}.ladder tr.now th,.ladder tr.now td{font-weight:700}
+#long h3{margin:18px 0 6px}#long .note{margin-top:8px}
+.rules{list-style:none;padding:0}.rules>li{display:grid;gap:6px;padding:14px 0;border-bottom:1px solid var(--line);max-width:80ch}.rules summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}.rules details ul{padding-left:20px;font-size:14px;color:var(--muted)}

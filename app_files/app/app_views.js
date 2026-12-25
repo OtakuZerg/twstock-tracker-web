@@ -315,6 +315,7 @@
         <div><dt>融資餘額（上市）</dt><dd>${fmt(flow.today.margin?.balance / 1e8, 0)} 億<small>${data.marginDate ? `比前一天 ${yi(flow.today.margin?.change, 1)}` : "前一個交易日"}</small></dd></div>
       </dl>
       <p><a href="#world"><b>看期貨與選擇權籌碼、台指期夜盤、美股權值股</b></a></p>
+      <p><a href="#method"><b>長線怎麼買、怎麼抱、什麼時候賣：股癌與兆華的心法和回測</b></a></p>
       ${strengthSection(data)}
       <section><div class="bar"><h2>加權指數走勢</h2>${ranges(ui.days)}</div><div class="chart" id="indexChart"></div></section>
       ${riskSection(data)}
