@@ -349,15 +349,18 @@
     if (memo && (memo.deep || !deep)) return memo;
     const key = `chain:${code}`;
     let base = await cacheGet(key);
-    if (!base || Date.now() - base.fetchedAt > 30 * DAY) {
+    // 主要業務上次沒讀到的，隔天就再試；不讓一次斷線空白 30 天
+    const age = base ? Date.now() - base.fetchedAt : Infinity;
+    if (age > 30 * DAY || (!base.profile?.business && age > DAY)) {
       if (isWeb()) return base || null;
       const [chainHtml, profileHtml] = await Promise.all([
         getText(`https://ic.tpex.org.tw/company_chain.php?stk_code=${code}`, "ic.tpex.org.tw", { expectedType: "html" }).catch((error) => ({ error: error?.message || String(error) })),
         getText(`https://tw.stock.yahoo.com/quote/${code}/profile`, "yahoo-profile", { expectedType: "html" }).catch(() => "")
       ]);
+      const profile = I.parseYahooProfile(profileHtml);
       base = {
         fetchedAt: Date.now(), chains: typeof chainHtml === "string" ? I.parseCompanyChain(chainHtml) : base?.chains || [],
-        error: chainHtml?.error ? `產業價值鏈平台暫時連不上（${chainHtml.error}）` : "", profile: I.parseYahooProfile(profileHtml)
+        error: chainHtml?.error ? `產業價值鏈平台暫時連不上（${chainHtml.error}）` : "", profile: profile.business ? profile : base?.profile || profile
       };
       if (!base.error) await cacheSet(key, base);
     }

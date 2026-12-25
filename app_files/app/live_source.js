@@ -890,7 +890,7 @@
     const limited = Object.values(parts).some((part) => part.limited);
     if (!waiting && model.technical.ready) remember(model, framework);
     return {
-      model, framework, officialReady: Boolean(C.view.official), line: C.personal().abLine || "", live: true, profile: chain?.profile || {}, chains, peers, notes: C.personal().notes[code], plan: plans[code], quote: quotes.get(code), intro: introRows[code], events: events[code] || [], eventsMissing: eventsMissing.filter(([market]) => market === (row?.market || market)).map(([, kind]) => kind), holders: holdersOf(code), sources: C.sourceRows(code, model),
+      model, framework, officialReady: Boolean(C.view.official), line: C.personal().abLine || "", live: true, profile: chain?.profile || {}, chains, peers, notes: C.personal().notes[code], plan: plans[code], quote: quotes.get(code), intro: introRows[code], introsReady: Object.keys(introRows).length > 0, events: events[code] || [], eventsMissing: eventsMissing.filter(([market]) => market === (row?.market || market)).map(([, kind]) => kind), holders: holdersOf(code), sources: C.sourceRows(code, model),
       chainNote: chain ? chain.error : "產業資料讀取中。",
       rows: (parts.prices?.rows || []).slice(-490).map((row) => [row.date, row.open, row.high, row.low, row.close, Math.round((row.volume || 0) / 1000)]),
       marginDays: (parts.margins?.rows || []).slice(-40).map((row) => [row.date, row.MarginPurchaseTodayBalance]),

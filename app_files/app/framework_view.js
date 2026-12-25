@@ -60,14 +60,17 @@
       return `${esc(known.text)}${links ? `<small class="facts">來源：${links}</small>` : ""}${auto && key !== "products" ? `<small class="facts">${auto}</small>` : ""}`;
     };
     const rows = [
-      ["products", "賣什麼？", esc(profile.business || "查不到主要經營業務"), "各產品線占比"],
+      ["products", "賣什麼？", esc(profile.business || (m.industry ? `官方產業分類：${m.industry}` : "")), profile.business ? "各產品線占比" : "主要業務與各產品線占比"],
       ["customers", "賣給誰？", place.length ? `供應鏈位置：${esc(place.join("、"))}` : "", "客戶名單與集中度"],
       ["rivals", "跟誰競爭？", peers?.rows?.length ? `同環節規模接近：${peers.rows.slice(0, 5).map((row) => `<a href="#stock-${esc(row.code)}">${esc(row.name)}</a>`).join("、")}` : "", "市占率"],
       ["moat", "客戶為什麼選它？", esc(moat), "認證、供應商數、續約率、WACC"],
       ["growth", "未來靠什麼成長？", esc(growth), "訂單、新產品、擴產時程"]
     ];
     const form = Object.entries(FIELDS).map(([key, [label, hint]]) => `<label>${esc(label)}<textarea rows="2" data-insight-note="${key}" placeholder="${esc(hint)}；請附期間與來源">${esc(notes[key] || "")}</textarea></label>`).join("");
-    return { rows: `${intro?.summary ? `<p style="margin-bottom:10px">${esc(intro.summary)}</p>` : ""}<dl class="five">${rows.map(([key, label, text, need_]) => `<div><dt>${label}</dt><dd>${body(key, text)}${need(key, need_)}</dd></div>`).join("")}</dl>${intro?.risks?.length ? `<p style="margin-top:10px"><b>公司特有風險：</b>${esc(intro.risks.map((risk) => risk.text).join("；"))}</p>` : ""}${intro ? `<p class="note">公司介紹整理日期 ${esc(intro.asOf || "")}，之後的變化要看最新公告與法說會。</p>` : ""}`,
+    const absent = globalThis.TwStockWebEnv && !item.introsReady
+      ? "手機版不附公司介紹。在電腦外掛的「手機」頁按「存成檔案」，再到這裡的「設定」選檔案，就會顯示。"
+      : "這檔還沒有查證過的公司介紹，先顯示官方分類與自動整理的資料。";
+    return { rows: `${intro ? "" : `<p class="note">${absent}</p>`}${intro?.summary ? `<p style="margin-bottom:10px">${esc(intro.summary)}</p>` : ""}<dl class="five">${rows.map(([key, label, text, need_]) => `<div><dt>${label}</dt><dd>${body(key, text)}${need(key, need_)}</dd></div>`).join("")}</dl>${intro?.risks?.length ? `<p style="margin-top:10px"><b>公司特有風險：</b>${esc(intro.risks.map((risk) => risk.text).join("；"))}</p>` : ""}${intro ? `<p class="note">公司介紹整理日期 ${esc(intro.asOf || "")}，之後的變化要看最新公告與法說會。</p>` : ""}`,
       form: `<div class="edit" style="max-width:720px">${form}<p class="note">這些沒有免費的公開資料可以自動抓。只存在這個瀏覽器，不會上傳。</p>
         <p><a href="https://mops.twse.com.tw/mops/#/web/t100sb07_1" target="_blank" rel="noopener">法說會</a>　<a href="https://ic.tpex.org.tw/company_chain.php?stk_code=${encodeURIComponent(m.code)}" target="_blank" rel="noopener">產業價值鏈</a>　<a href="https://tw.stock.yahoo.com/quote/${encodeURIComponent(m.code)}/news" target="_blank" rel="noopener">新聞</a></p></div>` };
   }
