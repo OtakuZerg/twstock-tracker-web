@@ -42,7 +42,7 @@
       themes: Object.fromEntries(Object.entries(record(raw.themes)).filter(([id, codes]) => /^[0-9A-Z]{4}$/.test(id) && Array.isArray(codes)).map(([id, codes]) => [id, codes.filter(isCode).slice(0, 600)])),
       profiles: raw.profiles?.schema === 1 && raw.profiles.profiles ? raw.profiles : null,
       fundamentals: raw.fundamentals?.schema && raw.fundamentals.income ? raw.fundamentals : null,
-      cache: Object.fromEntries(Object.entries(record(raw.cache)).filter(([key, value]) => /^(industry|chain):[0-9A-Z]{4,7}$/.test(key) && Number.isFinite(value?.fetchedAt)))
+      cache: Object.fromEntries(Object.entries(record(raw.cache)).filter(([key, value]) => (/^(industry|chain):[0-9A-Z]{4,7}$/.test(key) || (key === "flow:trend" && value?.days && typeof value.days === "object")) && Number.isFinite(value?.fetchedAt)))
     };
   }
 

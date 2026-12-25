@@ -72,7 +72,51 @@
 
   /* ---------- Network 直接讀與私人中繼 ---------- */
 
+  /*
+   * 證交所會擋短時間內太多次的查詢，而且是一種表一種表地擋。
+   * 全部請求排成一列：可以連續 5 次，之後每 2.5 秒一次；某一種表被擋時只有那一種停 40 秒，不一直重敲。
+   */
+  const PACE = 2500;
+  const PAUSE = 40000;
+  const twse = { tokens: 5, at: Date.now(), queue: [], busy: false, until: new Map() };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // 正在看的個股和大盤指數先問，全市場的表排後面；眼前要用的只算半次
+  const URGENT = /\/(STOCK_DAY|MI_5MINS_HIST)$/;
+  const twseTurn = (pathname) => new Promise((resolve) => {
+    twse.queue.push({ resolve, urgent: URGENT.test(pathname) });
+    runTwse();
+  });
+  async function runTwse() {
+    if (twse.busy) return;
+    twse.busy = true;
+    while (twse.queue.length) {
+      const cost = twse.queue.some((item) => item.urgent) ? 0.5 : 1;
+      twse.tokens = Math.min(5, twse.tokens + (Date.now() - twse.at) / PACE);
+      twse.at = Date.now();
+      if (twse.tokens < cost) { await wait(Math.min(250, (cost - twse.tokens) * PACE + 5)); continue; } // 等的時候可能有更急的進來
+      twse.tokens -= cost;
+      const first = twse.queue.findIndex((item) => item.urgent);
+      twse.queue.splice(Math.max(0, first), 1)[0].resolve();
+    }
+    twse.busy = false;
+  }
+
   async function direct(url, options, timeoutMs) {
+    if (!url.startsWith("https://www.twse.com.tw/")) return readOnce(url, options, timeoutMs);
+    const { pathname } = new URL(url);
+    while (Date.now() < (twse.until.get(pathname) || 0)) await wait(twse.until.get(pathname) - Date.now());
+    await twseTurn(pathname);
+    try {
+      const text = await readOnce(url, options, timeoutMs);
+      if (/^\s*</.test(text)) throw new TypeError("證交所暫時不回應");
+      return text;
+    } catch (error) {
+      if (error instanceof TypeError && navigator.onLine) twse.until.set(pathname, Date.now() + PAUSE);
+      throw error;
+    }
+  }
+
+  async function readOnce(url, options, timeoutMs) {
     const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal: AbortSignal.timeout(timeoutMs), ...(options.method === "POST" ? { method: "POST", body: options.body } : {}) });
     const text = await response.text();
     if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });

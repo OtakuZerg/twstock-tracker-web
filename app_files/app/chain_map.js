@@ -54,12 +54,13 @@
     // 資料到不到六成就不給中位數，免得只到一個市場時看起來像完整的數字
     const by = (key) => { const list = rows.map((row) => row[key]).filter(Number.isFinite); return list.length && list.length >= rows.length * 0.6 ? middle(list) : null; };
     const total = known.length ? sum(known.map((row) => row.inst5)) : null;
+    const roleSum = (key) => (known.length ? sum(known.map((row) => row[key] || 0)) : null);
     // 影響合計最大的公司：和合計同方向、金額最大的兩家
     const same = known.filter((row) => row.inst5 * total > 0).sort((a, b) => Math.abs(b.inst5) - Math.abs(a.inst5));
     const weight = Math.abs(sum(same.map((row) => row.inst5)));
     return {
       id: node.id, name: node.name, parent: node.parent && node.parent !== node.name ? node.parent : "", stage: node.stage || "", rows, count: rows.length, unlisted: node.companies.length - rows.length,
-      value: sum(rows.map((row) => row.value || 0)), inst5: total, buying: known.filter((row) => row.inst5 > 0).length, selling: known.filter((row) => row.inst5 < 0).length, known: known.length,
+      value: sum(rows.map((row) => row.value || 0)), inst5: total, foreign5: roleSum("foreign5"), trust5: roleSum("trust5"), dealer5: roleSum("dealer5"), buying: known.filter((row) => row.inst5 > 0).length, selling: known.filter((row) => row.inst5 < 0).length, known: known.length,
       margin5: sum(rows.map((row) => row.margin5 || 0)), pct: by("pct"), pct5: by("pct5"), m3: by("m3"), yoy: by("yoy"), cumYoy: by("cumYoy"),
       leaders: same.slice(0, 2), share: weight ? Math.abs(sum(same.slice(0, 2).map((row) => row.inst5))) / weight : 0, mine: rows.filter((row) => mine.has(row.code))
     };
@@ -93,9 +94,10 @@
     // 同一家公司會掛在好幾個環節，整條鏈的數字以公司為單位只算一次
     const rows = Array.from(new Map(segments.flatMap((item) => item.rows).map((row) => [row.code, row])).values());
     const known = rows.filter((row) => Number.isFinite(row.inst5));
+    const roleSum = (key) => (known.length ? sum(known.map((row) => row[key] || 0)) : null);
     const ranked = segments.filter((item) => item.known && Math.abs(item.inst5) >= item.value * 0.01).sort((a, b) => b.inst5 - a.inst5);
     return {
-      id, name: nameOf(id), segments, ...bands(segments), count: rows.length, inst5: known.length ? sum(known.map((row) => row.inst5)) : null, value: sum(rows.map((row) => row.value || 0)),
+      id, name: nameOf(id), segments, ...bands(segments), count: rows.length, inst5: known.length ? sum(known.map((row) => row.inst5)) : null, foreign5: roleSum("foreign5"), trust5: roleSum("trust5"), dealer5: roleSum("dealer5"), value: sum(rows.map((row) => row.value || 0)),
       pct: middle(rows.map((row) => row.pct)), pct5: middle(rows.map((row) => row.pct5)), m3: middle(rows.map((row) => row.m3)), yoy: middle(rows.map((row) => row.yoy)), mine: rows.filter((row) => mine?.has(row.code)),
       most: ranked[0]?.inst5 > 0 ? ranked[0] : null, least: ranked[ranked.length - 1]?.inst5 < 0 ? ranked[ranked.length - 1] : null
     };
@@ -117,7 +119,9 @@
   const yi = (value) => (Number.isFinite(value) ? I.signed(Math.abs(value) < 5e6 ? 0 : value / 1e8, Math.abs(value) < 1e10 ? 1 : 0, " 億") : "-");
   const colored = (value, text) => (Number.isFinite(value) ? R().move(value, text) : "-");
   const METRICS = {
-    inst5: { label: "法人近 5 日", scale: (item) => item.inst5 / (item.value || 1) / 0.4, text: (item) => yi(item.inst5) },
+    foreign5: { label: "外資近 5 日", scale: (item) => item.foreign5 / (item.value || 1) / 0.4, text: (item) => yi(item.foreign5) },
+    trust5: { label: "投信近 5 日", scale: (item) => item.trust5 / (item.value || 1) / 0.12, text: (item) => yi(item.trust5) },
+    inst5: { label: "三大法人合計", scale: (item) => item.inst5 / (item.value || 1) / 0.4, text: (item) => yi(item.inst5) },
     pct5: { label: "股價近 5 日", scale: (item) => item.pct5 / 14, text: (item) => percent(item.pct5) },
     m3: { label: "股價近 3 個月", scale: (item) => item.m3 / 40, text: (item) => percent(item.m3, 0) },
     yoy: { label: "營收年增", scale: (item) => item.yoy / 80, text: (item) => percent(item.yoy, 0) }
@@ -155,7 +159,7 @@
     }).join("")}</div>`;
   }
 
-  const STOCK_COLUMNS = [["name", "股票"], ["pct", "今日"], ["pct5", "近 5 日"], ["m3", "近 3 個月"], ["inst5", "法人 5 日"], ["margin5", "融資 5 日"], ["yoy", "營收年增"], ["cumYoy", "累計年增"], ["pe", "本益比"], ["", "分類", true]];
+  const STOCK_COLUMNS = [["name", "股票"], ["pct", "今日"], ["pct5", "近 5 日"], ["m3", "近 3 個月"], ["foreign5", "外資 5 日"], ["trust5", "投信 5 日"], ["inst5", "合計 5 日"], ["margin5", "融資 5 日"], ["yoy", "營收年增"], ["cumYoy", "累計年增"], ["pe", "本益比"], ["", "分類", true]];
 
   function detail(item, data, facts) {
     const grade = globalScope.TwStockFrameworkView?.grade || (() => "");
@@ -164,9 +168,9 @@
     const rows = up ? sorted(item.rows, "inst5").reverse() : sorted(item.rows, ui.sort);
     const since = facts.anchors?.find((anchor) => anchor.months === 3)?.date;
     return `<section id="segment"><div class="bar"><h2>${esc(item.name)}：${item.count} 檔</h2><a href="#cm-map" data-jump>回到地圖</a></div>
-      <p>${esc(reading(item))}。法人${span(data)} ${colored(item.inst5, yi(item.inst5))}，${item.buying} 檔買超、${item.selling} 檔賣超；${esc(revenueMonth(facts))}營收年增中位數 ${colored(item.yoy, percent(item.yoy, 0))}，${esc(pace(item))}。</p>
+      <p>${esc(reading(item))}。${span(data)}外資 ${colored(item.foreign5, yi(item.foreign5))}、投信 ${colored(item.trust5, yi(item.trust5))}，三大法人合計 ${colored(item.inst5, yi(item.inst5))}，${item.buying} 檔買超、${item.selling} 檔賣超；${esc(revenueMonth(facts))}營收年增中位數 ${colored(item.yoy, percent(item.yoy, 0))}，${esc(pace(item))}。</p>
       <div class="scroll"><table>${sortHead(STOCK_COLUMNS, ui.sort, "data-chain-sort", up)}<tbody>${rows.map((row) => `<tr><th><a href="#stock-${esc(row.code)}">${esc(row.name)}</a><small>${esc(row.code)}${own.has(row.code) ? "　持股" : ""}</small></th>
-        <td>${colored(row.pct, percent(row.pct))}</td><td>${colored(row.pct5, percent(row.pct5))}</td><td>${colored(row.m3, percent(row.m3, 0))}</td><td>${colored(row.inst5, yi(row.inst5))}</td><td>${colored(row.margin5, yi(row.margin5))}</td><td>${colored(row.yoy, percent(row.yoy))}</td><td>${colored(row.cumYoy, percent(row.cumYoy))}</td><td>${Number.isFinite(row.pe) ? I.fmt(row.pe) : "-"}</td><td class="text">${grade(data.verdicts?.[row.code]?.grade)}</td></tr>`).join("")}</tbody></table></div>
+        <td>${colored(row.pct, percent(row.pct))}</td><td>${colored(row.pct5, percent(row.pct5))}</td><td>${colored(row.m3, percent(row.m3, 0))}</td><td>${colored(row.foreign5, yi(row.foreign5))}</td><td>${colored(row.trust5, yi(row.trust5))}</td><td>${colored(row.inst5, yi(row.inst5))}</td><td>${colored(row.margin5, yi(row.margin5))}</td><td>${colored(row.yoy, percent(row.yoy))}</td><td>${colored(row.cumYoy, percent(row.cumYoy))}</td><td>${Number.isFinite(row.pe) ? I.fmt(row.pe) : "-"}</td><td class="text">${grade(data.verdicts?.[row.code]?.grade)}</td></tr>`).join("")}</tbody></table></div>
       <p class="note">${since ? `近 3 個月從 ${esc(since)} 收盤算起，${facts.resetGaps?.length ? `${facts.resetGaps.join("、")}公司的面額變更與減資還沒讀到，漲跌可能失真；除權息沒有換算。` : "面額變更與減資已換算，除權息沒有。"}` : ""}${item.unlisted ? `另有 ${item.unlisted} 家興櫃、創櫃或當天沒有行情的公司沒有列入。` : ""}同一環節代表做的事情類似，不代表彼此有生意往來。</p></section>`;
   }
 
@@ -183,9 +187,20 @@
       ${selected ? detail(selected, data, facts) : ""}`;
   }
 
-  const CHAIN_COLUMNS = [["name", "產業鏈"], ["pct5", "近 5 日"], ["inst5", "法人 5 日"], ["yoy", "營收年增"], ["own", "你的持股"], ["", "買最多的環節", true], ["", "賣最多的環節", true]];
+  // 手機還讀不到產業鏈平台時，先用官方產業分類，每一格都是當天的官方數字
+  function industryPage(data) {
+    const list = sorted(data.industries.filter((group) => group.value > 0), ui.chainSort);
+    return `<section class="lead"><h1>產業地圖</h1>${notes(data)}<p>這裡先列官方產業分類。點產業看裡面的股票。</p>
+        <p class="note">上中下游的產業鏈來自櫃買中心的產業價值鏈平台，平台不允許公開轉載，手機要自己帶入：在電腦外掛的「手機」頁按「存成檔案」，再到<a href="#device">設定</a>選檔案。</p></section>
+      <section><h2>各產業</h2><div class="scroll"><table>${sortHead([["name", "產業"], ["pct", "今日"], ["pct5", "近 5 日"], ["foreign5", "外資 5 日"], ["trust5", "投信 5 日"], ["inst5", "合計 5 日"], ["", "買賣狀況", true]], ui.chainSort, "data-chain-order")}<tbody>${list.map((group) => `<tr><th><a href="#group-industry-${encodeURIComponent(group.name)}">${esc(group.name)}</a><small>${group.count} 檔</small></th>
+        <td>${colored(group.pct, percent(group.pct))}</td><td>${colored(group.pct5, percent(group.pct5))}</td><td>${colored(group.foreign5, yi(group.foreign5))}</td><td>${colored(group.trust5, yi(group.trust5))}</td><td>${colored(group.inst5, yi(group.inst5))}</td><td class="text">${esc(group.state)}</td></tr>`).join("")}</tbody></table></div>
+        <p class="note cm-note">來源：證交所與櫃買中心三大法人買賣超日報、每日收盤行情。金額是每天買賣超股數乘當天收盤價。</p></section>`;
+  }
+
+  const CHAIN_COLUMNS = [["name", "產業鏈"], ["pct5", "近 5 日"], ["foreign5", "外資 5 日"], ["trust5", "投信 5 日"], ["inst5", "合計 5 日"], ["yoy", "營收年增"], ["own", "你的持股"], ["", "買最多的環節", true], ["", "賣最多的環節", true]];
 
   function overview(chains, data, facts, failed) {
+    if (!chains.length && needsRelay()) return industryPage(data);
     const waiting = CHAINS.length - chains.length - failed;
     const list = (title, items) => `<div><h2>${title}</h2>${items.length ? `<ul class="cm-list">${items.map((item) => `<li><a href="${linkTo(item.chain.id, item.id)}"><b>${esc(short(item.name))}</b><small>${esc(item.chain.name)}</small></a><b>${colored(item.inst5, yi(item.inst5))}</b><span>${esc(reading(item))}</span></li>`).join("")}</ul>` : `<p class="muted">${waiting > 0 ? "還在讀取。" : "目前沒有。"}</p>`}</div>`;
     const ready = new Map(chains.map((chain) => [chain.id, chain]));
@@ -198,7 +213,7 @@
         ${waiting > 0 ? `<p class="note" role="status">已讀 ${chains.length}／${CHAINS.length} 條產業鏈，其餘在背景讀取；讀過的存在這個瀏覽器，一個月更新一次。</p>` : failed ? `<p class="note" role="status">有 ${failed} 條沒讀到。${unavailable()}</p>` : ""}</section>
       <section class="two">${list("法人買最多的環節", into)}${list("法人賣最多的環節", out)}</section>
       <section><h2>全部產業鏈</h2><div class="scroll"><table>${sortHead(CHAIN_COLUMNS, ui.chainSort, "data-chain-order")}<tbody>${rows.map((row) => `<tr><th><a href="${linkTo(row.id)}">${esc(row.name)}</a><small>${row.segments ? `${row.count} 檔` : "還沒讀取"}</small></th>
-        <td>${colored(row.pct5, percent(row.pct5))}</td><td>${colored(row.inst5, yi(row.inst5))}</td><td>${colored(row.yoy, percent(row.yoy, 0))}</td><td>${row.own ? `${row.own} 檔` : "-"}</td><td class="text wrap">${cell(row.most, row.id)}</td><td class="text wrap">${cell(row.least, row.id)}</td></tr>`).join("")}</tbody></table></div>
+        <td>${colored(row.pct5, percent(row.pct5))}</td><td>${colored(row.foreign5, yi(row.foreign5))}</td><td>${colored(row.trust5, yi(row.trust5))}</td><td>${colored(row.inst5, yi(row.inst5))}</td><td>${colored(row.yoy, percent(row.yoy, 0))}</td><td>${row.own ? `${row.own} 檔` : "-"}</td><td class="text wrap">${cell(row.most, row.id)}</td><td class="text wrap">${cell(row.least, row.id)}</td></tr>`).join("")}</tbody></table></div>
         <p class="note cm-note">近 5 日與營收年增（${esc(revenueMonth(facts))}）是成員中位數。大公司會同時屬於好幾條鏈，各列金額不能相加；排行裡同一家公司領頭的環節只列一次。分類來自<a href="https://ic.tpex.org.tw/" target="_blank" rel="noopener">產業價值鏈資訊平台</a>。這是整理好的數字，不是買賣建議。</p></section>`;
   }
 

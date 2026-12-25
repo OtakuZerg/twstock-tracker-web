@@ -78,7 +78,7 @@
     return Date.now() - Date.parse(last) > 91 * DAY ? DAY : 14 * DAY;
   }
 
-  const SCHEMA = { financials: 23, cashflows: 23, balances: 23, margins: 23 };
+  const SCHEMA = { financials: 23, cashflows: 23, balances: 23, margins: 23, institutional: 26 }; // 26：法人從 60 天加長到一年，才看得出每月趨勢
 
   const DOMAINS = [
     { id: "financials", label: "季報損益", dataset: "TaiwanStockFinancialStatements", since: () => yearsAgo(5, true), trim: keep(FINANCIAL_TYPES), ttl: statementTtl, company: true },
@@ -87,7 +87,7 @@
     { id: "revenues", label: "月營收", dataset: "TaiwanStockMonthRevenue", since: () => yearsAgo(3, true), trim: (rows) => rows.map(({ date, revenue, revenue_month, revenue_year }) => ({ date, revenue, revenue_month, revenue_year })), ttl: () => 12 * HOUR, company: true },
     { id: "valuations", label: "本益比歷史", dataset: "TaiwanStockPER", since: () => yearsAgo(5), trim: (rows) => rows.map(({ date, PER, PBR }) => ({ date, PER, PBR })), ttl: () => 7 * DAY, company: true },
     { id: "dividends", label: "股利", dataset: "TaiwanStockDividend", since: () => yearsAgo(7), trim: (rows) => rows, ttl: () => 7 * DAY },
-    { id: "institutional", label: "三大法人", dataset: "TaiwanStockInstitutionalInvestorsBuySell", since: () => taipei(Date.now() - 60 * DAY).slice(0, 10), trim: (rows) => rows.map(({ date, name, buy, sell }) => ({ date, name, buy, sell })), ttl: () => 4 * HOUR, optional: true },
+    { id: "institutional", label: "三大法人", dataset: "TaiwanStockInstitutionalInvestorsBuySell", since: () => yearsAgo(1), trim: (rows) => rows.filter((row) => row.buy || row.sell).map(({ date, name, buy, sell }) => ({ date, name, buy, sell })), ttl: () => 4 * HOUR, optional: true },
     { id: "margins", label: "融資融券", dataset: "TaiwanStockMarginPurchaseShortSale", since: () => yearsAgo(1), trim: (rows) => rows, ttl: () => 4 * HOUR, optional: true }
   ];
 
@@ -234,6 +234,26 @@
     view.fundamentals = M.merge(view.fundamentals, store);
     clearTimeout(view.fundamentalsTimer);
     view.fundamentalsTimer = setTimeout(saveRecent, 2000);
+  }
+
+  // 全市場表還沒有的公司或年度，用 FinMind 的單季資料加總補進同一份，並記下來源；官方表到了會蓋掉
+  async function addQuarterly(code, rows) {
+    const store = M?.fromQuarterly(rows, code);
+    if (!store || isWeb() || !Object.keys(store.income).length) return;
+    await loadFundamentals();
+    view.recentFundamentals = M.merge(view.recentFundamentals, store);
+    view.fundamentals = M.merge(view.fundamentals, store);
+    clearTimeout(view.fundamentalsTimer);
+    view.fundamentalsTimer = setTimeout(saveRecent, 2000);
+  }
+
+  // 清單只差財報就能分類時用：一檔一個請求，不抓其他七種資料
+  async function loadIncome(code) {
+    const domain = DOMAINS[0];
+    const saved = view.bundles.get(code)?.parts?.financials;
+    const rows = saved?.rows?.length && !saved.error ? saved.rows : await fetchFinMind(domain, code);
+    await addQuarterly(code, rows);
+    return rows.length;
   }
 
   // 隨附的歷史不完整時，在背景慢慢補：一張表涵蓋一個市場的所有公司，90 秒一張。
@@ -470,7 +490,7 @@
         if ((etf && domain.company) || (light && domain.optional)) return;
         if (shared && (light || domain.id === "financials" || domain.id === "revenues")) return;
         const part = bundle.parts[domain.id];
-        if (stale(part, domain.ttl(part?.rows || []), SCHEMA[domain.id])) jobs.push(store(domain.id, async () => ({ schema: SCHEMA[domain.id], rows: await fetchFinMind(domain, code) })));
+        if (stale(part, domain.ttl(part?.rows || []), SCHEMA[domain.id])) jobs.push(store(domain.id, async () => ({ schema: SCHEMA[domain.id], rows: await fetchFinMind(domain, code) })).then(() => { const own = bundle.parts[domain.id]; return domain.id === "financials" && !own.error ? addQuarterly(code, own.rows) : null; }));
       });
       const changed = jobs.length > 0;
       await Promise.all(jobs);
@@ -921,7 +941,7 @@
   globalScope.TwStockInsightController = {
     renderTab, renderWatchTab, open, modelFor, ready, view,
     // v23 新畫面共用同一套抓取、快取與個人資料
-    loadBundle, loadChain, loadIndustry, loadMarket, loadOfficial, loadFundamentals, backfillFundamentals, sharedRows, peerGroup, sourceRows, rememberVerdict, cacheGet, cacheSet, getText, finmindPrices,
+    loadBundle, loadChain, loadIndustry, loadMarket, loadOfficial, loadFundamentals, loadIncome, backfillFundamentals, sharedRows, peerGroup, sourceRows, rememberVerdict, cacheGet, cacheSet, getText, finmindPrices,
     personal: () => personal, savePersonal
   };
 })(typeof globalThis !== "undefined" ? globalThis : self);

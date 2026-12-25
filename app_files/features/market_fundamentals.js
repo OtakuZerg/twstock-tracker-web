@@ -12,7 +12,8 @@
   const BALANCE = ["assets", "liabilities", "equity", "totalEquity", "currentAssets", "currentLiabilities"];
   const CASH = ["ocf", "investing", "financing"];
   const REVENUE = ["revenue", "lastYear", "cumulative", "lastCumulative"];
-  const empty = () => ({ schema: SCHEMA, asOf: "", income: {}, balance: {}, cash: {}, revenue: {} });
+  // derived：哪幾期、哪幾家的損益是由 FinMind 的單季資料加總，不是直接來自彙總表；畫面要標不同來源
+  const empty = () => ({ schema: SCHEMA, asOf: "", income: {}, balance: {}, cash: {}, revenue: {}, derived: {} });
 
   const num = (value) => {
     const text = String(value ?? "").replace(/[,\s]/g, "");
@@ -67,10 +68,20 @@
   const parseBalance = (html) => pack(readTables(html, BALANCE_NAMES), BALANCE);
   const parseCash = (html) => pack(readTables(html, CASH_NAMES), CASH);
 
+  /*
+   * 證交所金控損益表（t187ap06_L_fh）的欄名和數字錯開一格：多了「其他收益及費損淨額」、少了所得稅。
+   * 兩條算式都成立才搬回正確欄位：利息淨收益＋第二欄＝第三欄、「營業費用」－「稅前」＝本期淨利；官方改正後就不會再動。
+   */
+  function realign(row) {
+    const [interest, other, total, expense, preTax, net] = ["利息淨收益", "其他收益及費損淨額", "利息以外淨收益", "營業費用", "繼續營業單位稅前損益", "繼續營業單位本期淨利（淨損）"].map((key) => num(row[key]));
+    if ([interest, other, total, expense, preTax, net].some((value) => value === null) || Math.abs(interest + other - total) > 2 || Math.abs(expense - preTax - net) > 2) return row;
+    return { ...row, 利息以外淨收益: other, 淨收益: total, 營業費用: null, 繼續營業單位稅前損益: expense, "所得稅費用（利益）": preTax };
+  }
+
   // 開放資料的最新一期（欄名與彙總表相同），kind 是 income、balance 或 revenue
   function parseOpenData(rows, kind) {
     const store = empty();
-    (Array.isArray(rows) ? rows : []).forEach((row) => {
+    (Array.isArray(rows) ? rows : []).map(realign).forEach((row) => {
       const code = String(row["公司代號"] || row.SecuritiesCompanyCode || "").trim();
       if (!/^\d{4}$/.test(code)) return;
       let period = "";
@@ -107,7 +118,7 @@
   const IDS = { income: "t163sb04", balance: "t163sb05", cash: "t163sb20" };
   const PARSERS = { income: (text) => parseIncome(text), balance: (text) => parseBalance(text), cash: (text) => parseCash(text), revenue: (text) => parseRevenue(text) };
 
-  // 只列已過申報期限的季與月；重要的排前面：近九季損益和近五季現金流量夠算分類，再來是月營收，最後補滿五年。today 是台北日期
+  // 只列已過申報期限的季與月；重要的排前面：近九季損益和近五季現金流量夠算分類，更早的年報（第四季）用來看每年有沒有成長，再來是月營收，最後補滿五年。today 是台北日期
   function downloads(today, { quarters = 20, months = 25 } = {}) {
     const [year, month, day] = today.split("-").map(Number);
     const stamp = month * 100 + day;
@@ -123,24 +134,59 @@
     // 月營收分兩張表：_0 是國內公司，_1 是 -KY 等外國公司；後者只有一百多家，另訂最少筆數
     const revenue = (list) => list.flatMap(([y, m]) => [0, 1].flatMap((foreign) => markets.map((market) => ({ kind: "revenue", market, foreign: Boolean(foreign), least: foreign ? 10 : 300, period: `${y}-${String(m).padStart(2, "0")}`, encoding: "big5", url: `${HOST}/nas/t21/${market}/t21sc03_${y - 1911}_${m}_${foreign}.html` }))));
     // 月營收表附去年同月，所以 12 個月的表就有兩年
+    const older = seasons.slice(9);
     return [
-      ...statement("income", seasons.slice(0, 9)),
+      ...statement("income", seasons.slice(0, 9)), ...statement("income", older.filter(([, q]) => q === 4)),
       ...statement("cash", seasons.slice(0, 5)),
       ...revenue(times.slice(0, 12)),
-      ...statement("cash", seasons.slice(5, 8)), ...statement("balance", seasons.slice(0, 9)), ...revenue(times.slice(12)), ...statement("income", seasons.slice(9))
+      ...statement("cash", seasons.slice(5, 8)), ...statement("balance", seasons.slice(0, 9)), ...revenue(times.slice(12)), ...statement("income", older.filter(([, q]) => q !== 4))
     ].map((job) => ({ ...job, least: job.least || 300, id: `${job.kind}_${job.period}_${job.market}${job.foreign ? "_ky" : ""}` }));
   }
 
   /* ---------- Store 合併與讀取 ---------- */
 
-  // 後面的蓋前面的；同一期以公司為單位合併，官方更正時會更新
+  // 後面的蓋前面的；同一期以公司為單位合併，官方更正時會更新。官方彙總表一律優先於 FinMind 加總的數字
   function merge(...stores) {
     const result = empty();
     stores.filter((store) => store?.schema === SCHEMA).forEach((store) => {
       if (store.asOf > result.asOf) result.asOf = store.asOf;
-      ["income", "balance", "cash", "revenue"].forEach((kind) => Object.entries(store[kind] || {}).forEach(([period, rows]) => { result[kind][period] = { ...result[kind][period], ...rows }; }));
+      ["income", "balance", "cash", "revenue"].forEach((kind) => Object.entries(store[kind] || {}).forEach(([period, rows]) => {
+        if (kind !== "income") { result[kind][period] = { ...result[kind][period], ...rows }; return; }
+        const own = result.income[period] || {};
+        const soft = new Set(result.derived[period] || []);
+        const incoming = new Set(store.derived?.[period] || []);
+        const next = { ...own };
+        Object.entries(rows).forEach(([code, row]) => {
+          if (incoming.has(code) && own[code] && !soft.has(code)) return;
+          next[code] = row;
+          if (incoming.has(code)) soft.add(code); else soft.delete(code);
+        });
+        result.income[period] = next;
+        if (soft.size) result.derived[period] = Array.from(soft).sort(); else delete result.derived[period];
+      }));
     });
     return result;
+  }
+
+  // FinMind 的單季損益（元）轉成和彙總表一樣的年初累計（千元）。從第一季起連續才加，缺一季後面就不算
+  function fromQuarterly(rows, code) {
+    const TYPES = [["Revenue"], ["GrossProfit"], ["OperatingIncome"], ["PreTaxIncome"], ["TAX"], ["EquityAttributableToOwnersOfParent", "IncomeAfterTaxes"], ["EPS"]];
+    const by = new Map((rows || []).map((row) => [`${row.date}|${row.type}`, Number(row.value)]));
+    const store = empty();
+    const years = Array.from(new Set((rows || []).map((row) => row.date.slice(0, 4))));
+    years.forEach((year) => {
+      // 整年用同一個欄位名稱，不把不同定義的淨利混著加
+      const names = TYPES.map((list) => list.find((name) => by.has(`${year}-03-31|${name}`)));
+      let total = names.map((name) => (name ? 0 : null));
+      for (let quarter = 1; quarter <= 4; quarter += 1) {
+        total = total.map((sum, at) => { const value = by.get(`${year}-${END[quarter]}|${names[at]}`); return sum === null || !Number.isFinite(value) ? null : sum + value; });
+        if (total[5] === null) break;
+        const period = `${year}Q${quarter}`;
+        store.income[period] = { [code]: total.map((value, at) => (value === null ? null : at === 6 ? Number(value.toFixed(2)) : Math.round(value / 1000))) };
+        store.derived[period] = [code];
+      }
+    });
+    return store;
   }
 
   const END = { 1: "03-31", 2: "06-30", 3: "09-30", 4: "12-31" };
@@ -215,5 +261,5 @@
     return { quarters: run, last: dates[dates.length - 1] || "", months: revenueRows(store, code).length };
   }
 
-  globalScope.TwStockMarketFundamentals = { SCHEMA, PARSERS, downloads, INCOME, BALANCE, CASH, REVENUE, empty, tables, isBlocked, parseIncome, parseBalance, parseCash, parseRevenue, parseOpenData, merge, financialRows, cashRows, balanceRows, revenueRows, coverage, endOf };
+  globalScope.TwStockMarketFundamentals = { SCHEMA, PARSERS, downloads, INCOME, BALANCE, CASH, REVENUE, empty, tables, isBlocked, parseIncome, parseBalance, parseCash, parseRevenue, parseOpenData, merge, fromQuarterly, financialRows, cashRows, balanceRows, revenueRows, coverage, endOf };
 })(typeof globalThis !== "undefined" ? globalThis : self);

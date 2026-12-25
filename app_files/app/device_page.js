@@ -37,7 +37,7 @@
 
   // 只放進檔案的大份資料：公司介紹、歷史財報、產業鏈。這些不能放上公開網站，由自己帶到自己的手機
   async function heavy() {
-    const keys = [...await cache.keys(`${CACHE}industry:`), ...await cache.keys(`${CACHE}chain:`)];
+    const keys = [...await cache.keys(`${CACHE}industry:`), ...await cache.keys(`${CACHE}chain:`), `${CACHE}flow:trend`]; // flow:trend：外資與投信 60 日歷史，手機自己讀不到上櫃的部分
     const saved = await Promise.all(keys.map(async (key) => [key.slice(CACHE.length), await cache.get(key)]));
     return { profiles: await profiles(), fundamentals: await globalThis.TwStockInsightController.loadFundamentals(), cache: Object.fromEntries(saved.filter(([, value]) => value)) };
   }
@@ -51,7 +51,10 @@
     if (data.profiles) await cache.set(PROFILES, data.profiles);
     if (data.fundamentals) await cache.set(FUNDAMENTALS, data.fundamentals);
     if (Object.keys(data.themes).length) await cache.set(`${CACHE}flow:themes`, data.themes);
-    await Promise.all(Object.entries(data.cache).map(([key, value]) => cache.set(CACHE + key, value)));
+    // 外資投信歷史以天為單位合併，手機上比檔案新的日子要保留
+    const { "flow:trend": flows, ...others } = data.cache;
+    if (flows) { const own = (await cache.get(`${CACHE}flow:trend`)) || { fetchedAt: 0, days: {} }; const days = { ...flows.days }; Object.entries(own.days).forEach(([key, day]) => { days[key] = { ...days[key], ...day }; }); await cache.set(`${CACHE}flow:trend`, { fetchedAt: Math.max(flows.fetchedAt, own.fetchedAt), days }); }
+    await Promise.all(Object.entries(others).map(([key, value]) => cache.set(CACHE + key, value)));
     return merged;
   }
 

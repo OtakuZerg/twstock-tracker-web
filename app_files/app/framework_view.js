@@ -18,7 +18,7 @@
   const rank = (value) => (ok(value) ? `第 ${fmt(value, 0)} 百分位` : "歷史不足");
   const stockLink = (row) => `<a href="#stock-${esc(row.code)}">${esc(row.name)}</a><small>${esc(row.code)}</small>`;
 
-  const grade = (item) => (item ? `<span class="grade grade-${esc(item.id)}">${esc(item.label)}</span>` : '<span class="muted">還沒分析</span>');
+  const grade = (item) => (item ? `<span class="grade grade-${esc(item.id)}">${esc(item.label)}</span>` : '<span class="muted">讀取中</span>');
   const more = (id, label, body, open) => `<details class="more" data-insight-section="${id}"${open?.has(id) ? " open" : ""}><summary>${esc(label)}</summary>${body}</details>`;
 
   /* ---------- 5 questions 五個問題 ---------- */
@@ -158,20 +158,72 @@
         <p class="note">${t.supports.length ? `前波低點與下方均線在 ${t.supports.map((row) => priceText(row.price)).join("、")}，只當參考價位，不代表跌到那裡會有撐。` : ""}上方賣壓用每日均價和成交量估算，不含已經換手的部分。</p>`, open)}`;
   }
 
+  /* ---------- Foreign long, trust short 外資看長、投信看短 ---------- */
+
+  const T = globalThis.TwStockFlowTrend;
+  const G = globalThis.TwStockGroups;
+  const lotsOf = (item) => (item ? move(item.sum, `${signed(item.sum, 0, "")} 張`) : '<span class="muted">天數不夠</span>');
+  const shareOf = (value) => (ok(value) ? `占股本 ${signed(value, 2)}` : "");
+  const buysOf = (item) => (item ? `${item.days} 天裡買超 ${item.buys} 天` : "");
+  const flowTable = (rows) => table(["期間", "買賣超", "說明"], rows.filter(Boolean).map(([label, item, note]) => [label, lotsOf(item), esc([buysOf(item), note].filter(Boolean).join("，"))]));
+
+  function trendSection(trend, open) {
+    if (!trend?.count) return `<p>這檔的外資、投信買賣超還沒讀到。${globalThis.TwStockWebEnv ? "FinMind 每小時有次數上限，約一小時後再打開；上市股票也會在背景向證交所補。" : "背景正在補，約十分鐘。"}</p>`;
+    const { foreign: a, trust: b } = trend;
+    return `<div class="two"><div><h3>外資：看長期</h3><p><b>${esc(a.state.text)}</b>；${esc(T.runText(a.streak, trend.count))}。</p>
+        ${flowTable([["近 5 日", a.five], ["近 20 日", a.twenty, shareOf(a.share20)], ["近 60 日", a.sixty, shareOf(a.share60)]])}</div>
+      <div><h3>投信：看短期</h3><p><b>${esc(T.runText(b.streak, trend.count))}</b>；近 5 日${b.five ? `${b.five.sum > 0 ? "買超" : b.five.sum < 0 ? "賣超" : "沒有進出"}${b.five.sum ? ` ${fmt(Math.abs(b.five.sum), 0)} 張` : ""}` : "天數不夠"}。</p>
+        ${flowTable([["近 5 日", b.five, shareOf(b.share5)], ["近 10 日", b.ten], ["近 20 日", b.twenty, shareOf(b.share20)]])}</div></div>
+      ${trend.months.length > 1 ? more("months-flow", `每個月合計（${trend.months.length} 個月）`, table(["月份", "外資（張）", "投信（張）"], trend.months.slice().reverse().map((row, at) => [`${esc(row.month)}${at === 0 ? "（到目前）" : at === trend.months.length - 1 ? `（${row.days} 天）` : ""}`, move(row.foreign, signed(row.foreign, 0, "")), move(row.trust, signed(row.trust, 0, ""))])), open) : ""}
+      <p class="note">買賣超是證交所、櫃買中心每天公布的股數，到 ${esc(trend.date)}。${T.TESTED ? esc(T.TESTED.short) : ""}</p>`;
+  }
+
+  /* ---------- Yearly profits 每年獲利 ---------- */
+
+  const kindBadges = (kind) => (kind ? [["ai", "AI"], ["growth", "成長"], ["defensive", "防禦"]].filter(([id]) => kind.groups[id]).map(([id, name]) => `<span class="state" title="${esc(G.RULES[id].rule)}">${name}股</span>`).join("") : "");
+  const everyText = (item) => (item.every === null ? `資料不足（${item.known}／${item.total} 段有資料）` : item.every ? "每年都成長" : `${item.total} 段裡 ${item.rises} 段成長`);
+
+  function yearlyTable(facts) {
+    const { yearly, kind } = facts;
+    const rows = [...yearly.years.map((row) => ({ label: `${row.year} 全年`, ...row })), ...(yearly.ytd ? [{ label: `${yearly.ytd.year - 1} 前${"一二三"[yearly.ytd.quarter - 1]}季`, base: true, ...(yearly.ytd.base || { missing: true }) }, { label: `${yearly.ytd.year} 前${"一二三"[yearly.ytd.quarter - 1]}季`, ...(yearly.ytd.now || { missing: true }) }] : []),
+      ...(yearly.trailing?.base && !yearly.ytd?.base ? [{ label: "一年前的近四季", base: true, ...yearly.trailing.base }] : []), ...(yearly.trailing?.now && !yearly.ytd?.base ? [{ label: "近四季", ...yearly.trailing.now }] : [])];
+    const core = kind.growth.core.key;
+    const { net } = kind.growth;
+    const thousand = (value) => (ok(value) ? fmt(value / 1e5, Math.abs(value) < 1e7 ? 2 : 1) : "-");
+    const step = (judge, label) => { const found = judge.steps.find((item) => label.startsWith(item.label)); return !found || found.up === null ? "" : `<small>${ok(found.pct) ? change(found.pct) : found.to > 0 ? "轉虧為盈" : found.to > found.from ? "虧損縮小" : "虧損擴大"}</small>`; };
+    return table(["期間", "營收（億）", `${kind.growth.coreName}（億）`, "淨利（億）", "EPS（元）", "來源"], rows.map((row) => (row.missing ? [esc(row.label), '<span class="muted">還沒讀到</span>', "", "", "", ""] : [esc(row.label), thousand(row.revenue), `${thousand(row[core])}${row.base ? "" : step(kind.growth.core, row.label)}`, `${thousand(row.net)}${row.base ? "" : step(kind.growth.net, row.label)}`, `${row.loss ? "虧損" : ok(row.eps) ? fmt(row.eps, 2) : "-"}${row.base || net.every !== null ? "" : step(kind.growth.eps, row.label)}`, `<a href="${esc(row.source.url)}" target="_blank" rel="noopener">${esc(row.source.name)}</a><small>${esc(row.period)}</small>`])));
+  }
+
+  function yearlySection(item) {
+    const facts = item.facts;
+    if (!facts) return "";
+    const { yearly, kind } = facts;
+    const { net, eps, core, coreName } = kind.growth;
+    const ai = item.intro?.ai;
+    const link = ai?.sources?.map((at) => item.intro.sources?.[at]).find((source) => /^https:\/\//.test(source?.url || ""));
+    const reason = { ai: ai?.text ? `${esc(ai.text)}${link ? ` <a href="${esc(link.url)}" target="_blank" rel="noopener">${esc(link.title)}</a>` : ""}` : "", defensive: esc(kind.reasons.defensive) };
+    const state = (value) => (value === null ? "還不能判斷" : value ? "符合" : "不符合");
+    return `<section id="yearly"><h2>2022 年起每年獲利</h2>
+      <p>${net.every === null && eps.known ? `每股盈餘：<b>${esc(everyText(eps))}</b>；` : ""}淨利：<b>${esc(everyText(net))}</b>；${esc(coreName)}：<b>${esc(everyText(core))}</b>。${kind.stability.worst?.pct < 0 ? `淨利掉最多的一次是 ${esc(kind.stability.worst.label)}，${change(kind.stability.worst.pct)}。` : ""}</p>
+      ${yearlyTable(facts)}
+      <p class="note" style="margin-top:8px">小字是和前一年比。${yearly.ytd ? `${yearly.ytd.year} 年還沒結束，只拿前${"一二三"[yearly.ytd.quarter - 1]}季和去年同期比，不推算全年。` : ""}淨利是歸屬母公司業主。${yearly.years.some((row) => row.epsOnly) ? "還沒有損益表的年度，先用證交所公布的收盤價除以本益比換算每股盈餘，股數變動大的公司會和財報有差距。" : ""}</p>
+      ${more("kinds", `AI、成長、防禦：${[["ai", "AI"], ["growth", "成長"], ["defensive", "防禦"]].filter(([id]) => kind.groups[id]).map((row) => `${row[1]}股`).join("、") || "都不符合"}`, `<dl class="five">${Object.entries(G.RULES).map(([id, rule]) => `<div><dt>${rule.name}</dt><dd><span class="state">${id === "ai" && kind.groups.ai === null ? "還沒讀到名單" : `${state(kind.groups[id])}${id === "growth" && kind.epsOnly ? "（只看 EPS）" : ""}`}</span>${reason[id] || ""}<small class="facts">${esc(rule.rule)}　來源：${rule.sources.map((source) => `<a href="${esc(source.url)}" target="_blank" rel="noopener">${esc(source.name)}</a>`).join("、")}</small></dd></div>`).join("")}</dl>`, item.open)}</section>`;
+  }
+
   function flows(item) {
     const { model: m, framework: f, open } = item;
     const { chips } = m;
     const windows = chips.windows || [];
     const names = { 1: "最近 1 日", 5: "近 5 日", 20: "近 20 日" };
     const lots = (value) => move(value, signed(value, 0, ""));
-    const week = windows.find((row) => row.days === 5);
     const risk = f.margin;
     const e = risk?.estimate;
     const five = risk?.actual.changes.find((row) => row.days === 5)?.change;
-    const reading = week ? `法人近 5 日${week.total > 0 ? "買超" : "賣超"} ${fmt(Math.abs(week.total), 0)} 張${ok(five) ? `，融資${five > 0 ? "增加" : "減少"} ${fmt(Math.abs(five), 0)} 張` : ""}。` : "沒有法人資料。";
-    return `<p style="margin-bottom:12px">${esc(reading)}</p>
-      <div class="two"${chips.date ? "" : " hidden"}><div><h3>三大法人每日買賣超（張）</h3><div class="chart" id="instChart"></div></div><div><h3>融資餘額（張）</h3><div class="chart" id="marginChart"></div></div></div>
+    const trend = item.facts?.flow;
+    return `${trendSection(trend, open)}
+      <div class="two"${trend?.count ? "" : " hidden"} style="margin-top:14px"><div><h3>外資每日買賣超（張）</h3><div class="chart" id="foreignChart"></div></div><div><h3>投信每日買賣超（張）</h3><div class="chart" id="trustChart"></div></div></div>
       ${windows.length ? table(["買賣超（張）", "外資", "投信", "自營商", "合計"], windows.map((row) => [names[row.days], lots(row.foreign), lots(row.trust), lots(row.dealer), lots(row.total)])) : ""}
+      <div${item.marginDays.length ? "" : " hidden"} style="margin-top:18px"><h3>融資餘額（張）</h3><p>${ok(five) ? `近 5 日融資${five > 0 ? "增加" : "減少"} ${fmt(Math.abs(five), 0)} 張。` : ""}</p><div class="chart" id="marginChart"></div></div>
       <h3 style="margin:22px 0 4px">融資追繳風險</h3>
       ${risk ? `<div class="two"><div><h4>實際數據（${esc(risk.actual.date)}）</h4>${table(["項目", "數字"], [["融資餘額", `${fmt(risk.actual.balance, 0)} 張`], ["融資使用率", pct(risk.actual.usage, 2)], ...risk.actual.changes.map((row) => [names[row.days].replace("最近 1 日", "單日"), ok(row.change) ? `${signed(row.change, 0, " 張")}<small>${signed(row.rate)}</small>` : "缺"])])}</div>
         <div><h4>推估值（不是公布數據）</h4>${e ? table(["項目", "推估"], [["融資平均成本", `${priceText(e.cost)} 元`], ["融資維持率", pct(e.maintenance, 0)], ...e.calls.map((row) => [`${row.line}% 追繳價${row.line === 120 ? "（現行標準）" : "（舊標準）"}`, `${priceText(row.price)} 元<small>${row.buffer > 0 ? `現價再跌 ${fmt(row.buffer)}% 會碰到` : "已經低於這個價位"}</small>`])]) : "<p>融資交易天數不足，無法推估。</p>"}</div></div>
@@ -184,10 +236,10 @@
   function industry(item, ui) {
     const { chains, peers } = item;
     if (!chains.length || !peers) return `<p>${esc(item.chainNote || "產業價值鏈平台沒有收錄這檔。")}</p>`;
-    const rows = [peers.me, ...peers.rows].map((row, index) => [index ? stockLink(row) : `${esc(row.name)}（本檔）<small>${esc(row.code)}</small>`, change(row.pct5), Number.isFinite(row.inst5) ? move(row.inst5, signed(row.inst5 / 1e8, 1, " 億")) : "-", change(row.yoy), change(row.cum), ok(row.gm) ? pct(row.gm) : item.officialReady ? "-" : "讀取中", fmt(row.pe)]);
+    const rows = [peers.me, ...peers.rows].map((row, index) => [index ? stockLink(row) : `${esc(row.name)}（本檔）<small>${esc(row.code)}</small>`, change(row.pct5), ...["foreign5", "trust5"].map((key) => (ok(row[key]) ? move(row[key], signed(row[key] / 1e8, 1, " 億")) : "-")), change(row.yoy), change(row.cum), ok(row.gm) ? pct(row.gm) : item.officialReady ? "-" : "讀取中", fmt(row.pe)]);
     const nodes = peers.options?.length > 1 ? `<label class="inline">換一個環節 <select data-insight-node>${peers.options.map((option) => `<option value="${option.index}"${option.selected ? " selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>` : "";
-    return `<p>${esc(chains[0].industry)}${chains[0].stage ? `的${esc(chains[0].stage)}` : ""}，${esc(chains[0].node)}，同環節 ${peers.all} 家。${ui.group ? `所屬「${esc(ui.group.name)}」：${esc(ui.group.state)}，法人近 5 日 ${ok(ui.group.inst5) ? signed(ui.group.inst5 / 1e8, 0, " 億") : "還在讀取"}。` : ""}</p>${nodes}
-      ${table(["公司", "近 5 日", "法人 5 日", "營收年增", "累計年增", "毛利率", "本益比"], rows)}<p class="note" style="margin-top:8px">列出營收規模最接近的公司，同環節不一定直接競爭。${chains[0].id ? `<a href="#chain-${esc(chains[0].industryId)}-${esc(chains[0].id)}">看整條產業鏈</a>` : ""}</p>`;
+    return `<p>${esc(chains[0].industry)}${chains[0].stage ? `的${esc(chains[0].stage)}` : ""}，${esc(chains[0].node)}，同環節 ${peers.all} 家。${ui.group ? `所屬「${esc(ui.group.name)}」：${esc(ui.group.state)}，近 5 日外資 ${ok(ui.group.foreign5) ? signed(ui.group.foreign5 / 1e8, 0, " 億") : "還在讀取"}、投信 ${ok(ui.group.trust5) ? signed(ui.group.trust5 / 1e8, 0, " 億") : "還在讀取"}。` : ""}</p>${nodes}
+      ${table(["公司", "近 5 日", "外資 5 日", "投信 5 日", "營收年增", "累計年增", "毛利率", "本益比"], rows)}<p class="note" style="margin-top:8px">列出營收規模最接近的公司，同環節不一定直接競爭。${chains[0].id ? `<a href="#chain-${esc(chains[0].industryId)}-${esc(chains[0].id)}">看整條產業鏈</a>` : ""}</p>`;
   }
 
   /* ---------- Announcements 公告 ---------- */
@@ -263,7 +315,7 @@
     const { model: m, framework: f } = item;
     const t = m.technical;
     const etf = m.kind === "etf";
-    const meta = esc([m.code, m.market, m.industry].filter(Boolean).join("　"));
+    const meta = `${esc([m.code, m.market, m.industry].filter(Boolean).join("　"))}　${kindBadges(item.facts?.kind)}`;
     if (!t.ready && item.pending) return `<section class="stock-head"><div><p class="muted">${meta}</p><h1>${esc(m.name)}</h1></div></section><p role="status" class="muted">${esc(item.pending)}</p>
       ${item.live && !etf ? `<section id="ask"><h2>5 個問題看懂公司</h2>${questions(item, item.notes).rows}</section><section id="news"><h2>公告</h2>${announcements(item)}</section>` : ""}`;
     const waiting = item.pending && f.grade.id === "unknown";
@@ -273,13 +325,14 @@
         <p class="price" id="livePrice">${head.html}</p></section>
       ${item.pending ? `<p class="note" role="status">${esc(item.pending)}</p>` : ""}
       <dl class="sum">${etf ? "" : `<dt>分類</dt><dd>${waiting ? (item.limited ? "FinMind 每小時免費額度用完了，財報補齊後才分類，約一小時後再打開。" : "財報還在讀取，讀完才分類。") : `${grade(f.grade)} <b>${esc(f.grade.text)}</b><br>${esc(f.grade.reasons.join("；"))}`}</dd>${waiting || !f.risks.length ? "" : `<dt>最大風險</dt><dd>${esc(f.risks[0])}</dd>`}`}<dt>接下來看什麼</dt><dd>${esc(f.next.join("；"))}</dd><dt>長線怎麼做</dt><dd>${L.summary(item)}<a href="#long" data-jump>看買賣價位</a></dd></dl>
-      <nav class="seg jump" aria-label="個股內容"><a href="#chart" data-jump>線型</a><a href="#long" data-jump>買賣價位</a>${item.live ? '<a href="#plan" data-jump>我的計畫</a><a href="#news" data-jump>公告</a>' : ""}${etf ? "" : '<a href="#ask" data-jump>5 個問題</a><a href="#five" data-jump>5 大檢查</a><a href="#industry" data-jump>產業</a><a href="#verify" data-jump>財務驗證</a><a href="#value" data-jump>估值</a>'}<a href="#tech" data-jump>賣壓</a><a href="#chips" data-jump>籌碼</a></nav>
+      <nav class="seg jump" aria-label="個股內容"><a href="#chart" data-jump>線型</a><a href="#long" data-jump>買賣價位</a>${item.live ? '<a href="#plan" data-jump>我的計畫</a><a href="#news" data-jump>公告</a>' : ""}${etf ? "" : '<a href="#ask" data-jump>5 個問題</a><a href="#five" data-jump>5 大檢查</a><a href="#yearly" data-jump>每年獲利</a><a href="#industry" data-jump>產業</a><a href="#verify" data-jump>財務驗證</a><a href="#value" data-jump>估值</a>'}<a href="#tech" data-jump>賣壓</a><a href="#chips" data-jump>籌碼</a></nav>
       <section id="chart"><div class="bar"><div><h2>線型：${esc(t.stageLabel || "資料不足")}</h2></div>${ranges(ui.days)}</div><div class="chart" id="stockChart"></div></section>
       ${L.card(item)}
       ${item.live ? `<section id="plan"><h2>我的交易計畫</h2>${planSection(item, head.price)}</section>` : ""}
       ${item.live ? `<section id="news"><h2>公告</h2>${announcements(item)}</section>` : ""}
       ${etf ? "" : `<section id="ask"><h2>5 個問題看懂公司</h2>${asks.rows}${more("notes", "補上你查到的", asks.form, item.open)}</section>
       <section id="five"><h2>5 大基本面檢查</h2>${checks(item)}</section>
+      ${yearlySection(item)}
       <section id="industry"><h2>產業與同業</h2>${industry(item, ui)}</section>
       <section id="verify"><h2>獨立財務驗證</h2>${verification(item)}</section>
       <section id="value"><h2>估值</h2>${valuation(item)}</section>`}
@@ -291,5 +344,5 @@
       ${item.live ? `<form class="versus" id="versus"><input id="versusCode" name="code" aria-label="要比較的股票" placeholder="跟哪一檔比" autocomplete="off"><button type="submit">比較</button><button type="button" class="quiet" data-insight-prompt>複製提問給 AI</button><span class="note" role="status" data-insight-message></span></form>` : ""}</section>`;
   }
 
-  globalThis.TwStockFrameworkView = { stock, grade, planResult, priceHead };
+  globalThis.TwStockFrameworkView = { kindBadges, everyText, stock, grade, planResult, priceHead };
 }

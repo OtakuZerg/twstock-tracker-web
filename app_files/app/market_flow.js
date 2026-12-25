@@ -177,7 +177,7 @@
         code, name: quote.name, market: quote.market, industry: fund ? "ETF" : (industries[code] || "未分類").replace(/^金融業$/, "金融保險業"), close: quote.close, value: quote.value || 0,
         pct: previous > 0 && quote.change !== null ? quote.change / previous * 100 : null,
         pct5: base?.quotes[code]?.close > 0 ? (quote.close / base.quotes[code].close - 1) * 100 : null,
-        inst1: total(flows[flows.length - 1]), inst5: flows.some(Boolean) ? sum() : null, foreign5: sum("foreign"), trust5: sum("trust"), dealer5: sum("dealer"),
+        inst1: total(flows[flows.length - 1]), foreign1: flows[flows.length - 1]?.foreign ?? null, trust1: flows[flows.length - 1]?.trust ?? null, dealer1: flows[flows.length - 1]?.dealer ?? null, inst5: flows.some(Boolean) ? sum() : null, ...Object.fromEntries(["foreign", "trust", "dealer"].map((role) => [`${role}5`, flows.some(Boolean) ? sum(role) : null])),
         margin5: lots === null ? null : lots * 1000 * quote.close
       });
     });
@@ -187,12 +187,10 @@
   /* ---------- Groups 產業與族群 ---------- */
 
   function describe(group) {
-    const buying = group.inst5 > 0;
-    const rising = group.pct5 > 0;
-    if (Math.abs(group.inst5) < group.value * 0.01) return "法人進出不明顯";
-    if (!Number.isFinite(group.pct5)) return buying ? "法人買" : "法人賣";
-    if (buying) return rising ? "法人買、股價漲" : "法人買、股價還在跌";
-    return rising ? "法人賣、股價仍漲" : "法人賣、股價跌";
+    // 外資和投信分開說；金額不到近一日成交的 1% 就算沒有明顯方向
+    const roles = [["foreign5", "外資"], ["trust5", "投信"]].filter(([key]) => Math.abs(group[key] || 0) >= group.value * 0.01).map(([key, name]) => `${name}${group[key] > 0 ? "買" : "賣"}`);
+    const price = Number.isFinite(group.pct5) ? `股價${group.pct5 > 0 ? "漲" : "跌"}` : "";
+    return [...(roles.length ? roles : ["外資與投信進出不明顯"]), price].filter(Boolean).join("、");
   }
 
   const middle = (values) => {
@@ -207,7 +205,7 @@
       name, count: stocks.length, value: sum("value"), basis: index ? "證交所類股指數" : "成員中位數",
       pct: index ? index.pct : middle(stocks.map((stock) => stock.pct)), pct5: index ? index.pct5 : middle(stocks.map((stock) => stock.pct5)),
       up: stocks.filter((stock) => stock.pct > 0).length, down: stocks.filter((stock) => stock.pct < 0).length,
-      inst1: sum("inst1"), inst5: sum("inst5"), foreign5: sum("foreign5"), trust5: sum("trust5"), dealer5: sum("dealer5"), margin5: sum("margin5")
+      inst1: sum("inst1"), foreign1: sum("foreign1"), trust1: sum("trust1"), dealer1: sum("dealer1"), inst5: sum("inst5"), foreign5: sum("foreign5"), trust5: sum("trust5"), dealer5: sum("dealer5"), margin5: sum("margin5")
     };
     return { ...group, state: describe(group) };
   }

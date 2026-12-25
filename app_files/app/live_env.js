@@ -26,7 +26,7 @@ globalThis.TwStockNet = TwStockNet;
 function sendFetch(url, options) {
   return new Promise((resolve, reject) => {
     const host = new URL(url).hostname;
-    const limit = Math.max(2000, Number(options.timeoutMs) || 12000) + 2500;
+    const limit = Math.max(2000, Number(options.timeoutMs) || 12000) + 2500 + (window.TwStockWebEnv && /^https:\/\/www\.twse\.com\.tw\//.test(url) ? 180000 : 0); // 手機上證交所要排隊，排隊的時間不算逾時
     const timer = setTimeout(() => reject(new Error(`請求逾時：${host}`)), limit);
     chrome.runtime.sendMessage({ type: "fetch-text", url, priority: true, ...options }, (response) => {
       clearTimeout(timer);

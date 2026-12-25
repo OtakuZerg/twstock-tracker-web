@@ -44,7 +44,7 @@
   }
   const W = globalThis.TwStockFrameworkView;
   const P = globalThis.TwStockTradePlan;
-  const ui = { days: 120, metric: "inst5", sort: "", open: new Set() };
+  const ui = { days: 120, metric: "foreign5", sort: "", open: new Set() };
   let data = null;
   let stocks = new Map();
   let turn = 0;
@@ -59,7 +59,7 @@
 
   function showMarket() {
     mark("#market");
-    main.innerHTML = V.market(data, { ...ui, sort: sortOf("inst5") });
+    main.innerHTML = V.market(data, { ...ui, sort: sortOf("foreign5") });
     draw.run = () => {
       V.drawPrice(document.querySelector("#indexChart"), data.index, { days: ui.days, volume: false });
       V.drawMap(document.querySelector("#industryMap"), data.industries, ui.metric);
@@ -73,6 +73,13 @@
     main.innerHTML = V.world(data, source.world(), stocks);
   }
 
+  // 選股：AI、成長、防禦與外資投信的長短期，見 pick_view.js
+  function showPicks() {
+    mark("#picks");
+    draw.run = () => {};
+    globalThis.TwStockPickView.show(main, source.picks(), () => { if (screen === "picks") route(true); });
+  }
+
   function showGroup(kind, name) {
     mark("#groups");
     const mine = data.mine.find((item) => item.name === name);
@@ -81,7 +88,7 @@
     const missing = kind === "mine" ? (mine?.codes || []).filter((code) => !stocks.has(code)) : [];
     const summary = kind === "industry" ? data.industries.find((item) => item.name === name) : F.summarize(name, rows);
     if (!summary) return showMarket();
-    main.innerHTML = V.groups(data, { kind, name, title: name, summary, missing, removable: mine?.removable }, rows, { ...ui, sort: sortOf(kind === "mine" ? "name" : "inst5") });
+    main.innerHTML = V.groups(data, { kind, name, title: name, summary, missing, removable: mine?.removable }, rows, { ...ui, sort: sortOf(kind === "mine" ? "name" : "foreign5") });
     draw.run = () => {};
     source.watch?.(rows.slice().sort((a, b) => b.value - a.value).map((row) => row.code));
     return undefined;
@@ -152,8 +159,8 @@
       const t = item.model.technical;
       const levels = [t.resistances?.[0] && { price: t.resistances[0].price, label: "壓力" }, ...[["entry", "買進"], ["stop", "失效"], ["target", "目標"]].map(([key, label]) => item.plan?.[key] && { price: item.plan[key], label })].filter(Boolean);
       if (item.rows.length > 1) V.drawPrice(document.querySelector("#stockChart"), item.rows, { days: ui.days, levels });
-      const flows = (item.model.chips.days || []).slice(-40).map((day) => [day.date, day.foreign + day.trust + day.dealer]);
-      if (flows.length) V.drawBars(document.querySelector("#instChart"), flows, "張");
+      const flows = (item.facts?.flow.days || []).slice(-60);
+      [["#foreignChart", "foreign"], ["#trustChart", "trust"]].forEach(([id, role]) => { const host = document.querySelector(id); if (host && flows.length) V.drawBars(host, flows.map((day) => [day.date, day[role]]), "張"); });
       if (item.marginDays.length) V.drawLine(document.querySelector("#marginChart"), item.marginDays, "張");
     };
     if (document.querySelector("#stockChart")) draw.run();
@@ -185,7 +192,7 @@
     screen = kind;
     // 第一次打開、資料還沒到就按選單：先說正在讀，資料到了會再畫一次
     source.watchWorld?.(kind === "world");
-    if (!data && /^(market|world|groups?|stock|compare)$/.test(kind)) { mark(kind === "market" || kind === "world" ? `#${kind}` : "#groups"); main.innerHTML = '<p role="status">第一次打開要先抓全市場資料，約需十幾秒。</p>'; draw.run = () => {}; return; }
+    if (!data && /^(market|world|picks|groups?|stock|compare)$/.test(kind)) { mark(/^(market|world|picks)$/.test(kind) ? `#${kind}` : "#groups"); main.innerHTML = '<p role="status">第一次打開要先抓全市場資料，約需十幾秒。</p>'; draw.run = () => {}; return; }
     if (kind === "stock") showStock(second);
     else if (kind === "compare" && source.compare) showCompare(second, rest[0]);
     else if (kind === "group") showGroup(second, rest.join("-"));
@@ -195,6 +202,7 @@
     else if (kind === "tools") { mark("#tools"); main.innerHTML = V.tools(source.live); draw.run = () => {}; }
     else if (kind === "data" && source.status) { mark("#data"); draw.run = () => {}; paintFresh(); }
     else if (kind === "world" && source.world) showWorld();
+    else if (kind === "picks" && source.picks) showPicks();
     else if (kind === "market") showMarket();
     else return;
     if (kind !== "stock") draw.run();
