@@ -50,7 +50,7 @@
     const need = (key, text) => {
       const mine = notes[key]?.trim();
       const known = intro?.[key];
-      const missing = known ? known.missing : text;
+      const missing = known?.text ? known.missing : known?.missing || text;
       return [mine ? `<span class="mine">${esc(mine)}</span>` : "", missing && !mine ? `<span class="todo">待查：${esc(missing)}</span>` : ""].filter(Boolean).join("<br>");
     };
     const cite = (known) => (known?.sources || []).map((at) => intro.sources?.[at]).filter((source) => /^https?:\/\//.test(source?.url || "")).map((source) => `<a href="${esc(source.url)}" target="_blank" rel="noopener">${esc(source.title)}${source.publisher || source.date ? `（${esc([source.publisher, source.date].filter(Boolean).join("，"))}）` : ""}</a>`).join("、");
@@ -71,7 +71,8 @@
     const absent = globalThis.TwStockWebEnv && !item.introsReady
       ? "手機版不附公司介紹。在電腦外掛的「手機」頁按「存成檔案」，再到這裡的「設定」選檔案，就會顯示。"
       : "這檔還沒有查證過的公司介紹，先顯示官方分類與自動整理的資料。";
-    return { rows: `${intro ? "" : `<p class="note">${absent}</p>`}${intro?.summary ? `<p style="margin-bottom:10px">${esc(intro.summary)}</p>` : ""}<dl class="five">${rows.map(([key, label, text, need_]) => `<div><dt>${label}</dt><dd>${body(key, text)}${need(key, need_)}</dd></div>`).join("")}</dl>${intro?.risks?.length ? `<p style="margin-top:10px"><b>公司特有風險：</b>${esc(intro.risks.map((risk) => risk.text.replace(/。$/, "")).join("；"))}。<small class="facts">來源：${cite({ sources: [...new Set(intro.risks.flatMap((risk) => risk.sources || []))] })}</small></p>` : ""}${intro ? `<p class="note">公司介紹整理日期 ${esc(intro.asOf || "")}，之後的變化要看最新公告與法說會。</p>` : ""}`,
+    const coverage = !intro ? absent : intro.basic ? "公司文件待補。以下先列官方分類與已取得的財務資料，產品占比、市占與客戶資訊仍待查證。" : "";
+    return { rows: `${coverage ? `<p class="coverage">${coverage}</p>` : ""}${intro?.summary ? `<p style="margin-bottom:10px">${esc(intro.summary)}</p>` : ""}<dl class="five">${rows.map(([key, label, text, need_]) => `<div><dt>${label}</dt><dd>${body(key, text)}${need(key, need_)}</dd></div>`).join("")}</dl>${intro?.risks?.length ? `<p style="margin-top:10px"><b>公司特有風險：</b>${esc(intro.risks.map((risk) => risk.text.replace(/。$/, "")).join("；"))}。<small class="facts">來源：${cite({ sources: [...new Set(intro.risks.flatMap((risk) => risk.sources || []))] })}</small></p>` : ""}${intro ? `<p class="note">公司介紹整理日期 ${esc(intro.asOf || "待查")}，之後的變化要看最新公告與法說會。</p>` : ""}`,
       form: `<div class="edit" style="max-width:720px">${form}<p class="note">這些沒有免費的公開資料可以自動抓。只存在這個瀏覽器，不會上傳。</p>
         <p><a href="https://mops.twse.com.tw/mops/#/web/t100sb07_1" target="_blank" rel="noopener">法說會</a>　<a href="https://ic.tpex.org.tw/company_chain.php?stk_code=${encodeURIComponent(m.code)}" target="_blank" rel="noopener">產業價值鏈</a>　<a href="https://tw.stock.yahoo.com/quote/${encodeURIComponent(m.code)}/news" target="_blank" rel="noopener">新聞</a></p></div>` };
   }
@@ -303,9 +304,9 @@
   // 盤中價比日線新才用，並標出時間
   function priceHead(item) {
     const t = item.model.technical;
-    const q = item.quote;
-    const live = q && `${q.sourceDate}` >= String(t.date);
-    return { price: live ? q.price : t.close, html: `${esc(priceText(live ? q.price : t.close))}<small>${change(live ? q.pct : t.changePct, 2)}</small><small class="muted">${esc(live ? `${q.sourceDate.slice(5).replace("-", "/")} ${String(q.sourceTime).slice(0, 5)}` : t.date)}</small>` };
+    const q = I.currentQuote(item);
+    const live = Boolean(q);
+    return { price: live ? q.price : t.close, html: `${esc(priceText(live ? q.price : t.close))}<small>${change(live ? q.pct : t.changePct, 2)}</small><small class="muted">${esc(live ? `${q.sourceDate.slice(5).replace("-", "/")} ${String(q.sourceTime || "").slice(0, 5)}` : t.date)}</small>` };
   }
 
   /* ---------- Page 整頁 ---------- */

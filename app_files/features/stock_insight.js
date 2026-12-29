@@ -1125,7 +1125,16 @@
     return lines.join("\n");
   }
 
+  // 個股標題與長線價位表共用同一個報價基準。
+  function currentQuote(item) {
+    const q = item.quote;
+    const date = item.model.technical.date;
+    return Number.isFinite(q?.price) && q.price > 0 && typeof q.sourceDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(q.sourceDate) && (!date || q.sourceDate >= date) ? q : null;
+  }
+
   globalScope.TwStockInsight = {
+    currentQuote,
     version: VERSION, YI, num, pct, fmt, signed, priceText, median,
     parseFinMind, parseYahooChart, parseSplits, stockDividendAdjustments, parsePriceRows, parseExchangeDaily, parseCompanyChain, parseIndustryChain, parseYahooProfile,
     parseCsv, parseRevenueCsv, parseRevenueJson, parseTwseValuationTable, parseTpexValuationTable, parseCloseTable, parseOfficialIncome, parseWatchlistPaste,

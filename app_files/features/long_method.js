@@ -51,7 +51,7 @@
     if (grade.id === "D") return { id: "bad", name: "不符合長抱條件", text: "近四季營收和本業獲利都在衰退。" };
     if (grade.id === "C") return { id: "watch", name: "先觀察，不當核心", text: "營收在成長，但獲利品質還不夠好。" };
     if (grade.id === "other") return { id: "watch", name: "先觀察，不當核心", text: "獲利在成長，但營收在下降。" };
-    return { id: "unknown", name: "還不能判斷", text: "財報資料不足，先不當長期核心。" };
+    return { id: "unknown", name: "還不能判斷", text: "財報資料不足，無法確認長期持有條件。" };
   }
 
   const PLACE = {
@@ -67,15 +67,16 @@
     if (!place.days) return "日線還沒讀到，先不判斷位置。";
     if (!place.id) return `日線只有 ${place.days} 天，滿 240 天才能判斷位置。`;
     if (who.id === "bad") return `基本面在衰退，先不新增長期部位。${place.id === "weak" ? "手上有的話，先檢查當初買進的理由還在不在。" : ""}`;
-    if (who.id === "watch" || who.id === "unknown") return `${who.id === "watch" ? "基本面還要觀察" : "先補齊財報"}，部位先控制在小量。${PLACE[place.id]}`;
+    if (who.id === "unknown") return `收盤位置｜${ZONES[place.id].name}。先核對近四季營收與獲利。`;
+    if (who.id === "watch") return `基本面還要觀察，部位先控制在小量。${PLACE[place.id]}`;
     if (who.id === "etf") return `追蹤大盤的 ETF 照原本的定期定額就好，不用看價位。${place.id === "weak" ? "大跌時也繼續扣款。" : ""}`;
     return PLACE[place.id];
   }
 
   /* ---------- Prices 價位 ---------- */
 
-  // ETF 照定期定額，只列價位，不附個股的做法
-  function prices(place, etf) {
+  // ETF 與財報不足的公司只列價位
+  function prices(place, levelsOnly) {
     if (!place.id) return [];
     const rows = [
       ["hot", "過熱價", place.hot, "高於這裡只適合小量，不一次買滿"],
@@ -83,7 +84,7 @@
       ["quarter", "季線", place.quarter, "回到這裡和平常差不多，可以當分批的其中一次"],
       ["year", "年線", place.year, place.price < place.year ? "已經跌破，先不加碼，回頭檢查買進理由；站回來再看" : place.falling ? "年線還在往下，還沒確認轉強" : "跌破時先停止加碼，回頭檢查買進理由"],
       ["fallen", "一年高點跌三成", place.fallen, "低於這裡算弱勢，不往下攤平"]
-    ].map(([id, name, price, meaning]) => ({ id, name, price, meaning: etf ? "" : meaning, distance: pct(price, place.price) }));
+    ].map(([id, name, price, meaning]) => ({ id, name, price, meaning: levelsOnly ? "" : meaning, distance: pct(price, place.price) }));
     rows.push({ id: "now", name: "現價", price: place.price, meaning: ZONES[place.id].name, distance: 0 });
     return rows.sort((a, b) => b.price - a.price);
   }
@@ -112,7 +113,7 @@
     const grade = framework.grade;
     const who = company(model, grade);
     const place = position(rows, price);
-    return { company: who, place, zone: ZONES[place.id] || null, headline: headline(who, place), prices: prices(place, who.id === "etf"), reviews: reviews(model, grade, place) };
+    return { company: who, place, zone: ZONES[place.id] || null, headline: headline(who, place), prices: prices(place, who.id === "etf" || who.id === "unknown"), reviews: reviews(model, grade, place) };
   }
 
   globalScope.TwStockLongMethod = { read, position, company, ZONES, BASE };

@@ -198,7 +198,7 @@
     else if (kind === "group") showGroup(second, rest.join("-"));
     else if (kind === "groups") (data.mine[0] ? showGroup("mine", data.mine[0].name) : showGroup("industry", data.industries[0].name));
     else if (kind === "chains" || kind === "chain") showChain(second, rest.join("-"));
-    else if (kind === "method") { mark("#market"); main.innerHTML = globalThis.TwStockMethodView.page(); draw.run = () => {}; }
+    else if (kind === "method") { mark("#method"); main.innerHTML = globalThis.TwStockMethodView.page(); globalThis.TwStockMethodView.bind(main); draw.run = () => {}; }
     else if (kind === "tools") { mark("#tools"); main.innerHTML = V.tools(source.live); draw.run = () => {}; }
     else if (kind === "data" && source.status) { mark("#data"); draw.run = () => {}; paintFresh(); }
     else if (kind === "world" && source.world) showWorld();
@@ -285,10 +285,16 @@
     const whole = () => /^(market|world|group|groups|chain|chains)$/.test(screen);
     if (whole()) whenStill(() => { if (whole() && !busy()) route(true); });
     if (screen === "stock" && stockDate && data.date > stockDate) { reloadStock(openCode()); return; }
-    // 個股頁只換價格和試算，不整頁重畫
+    // 個股頁只換價格、價位表和試算，不整頁重畫
     const price = document.querySelector("#livePrice");
     if (screen === "stock" && price) {
-      const head = W.priceHead(source.item(decodeURIComponent(location.hash.slice(1)).split("-")[1]));
+      const item = source.item(openCode());
+      const head = W.priceHead(item);
+      const ladder = main.querySelector("#price-ladder");
+      if (ladder && item.framework) {
+        const html = globalThis.TwStockMethodView.priceLadder(item);
+        if (ladder.innerHTML !== html) ladder.innerHTML = html;
+      }
       price.innerHTML = head.html;
       const form = document.querySelector("#planForm");
       if (form) { form.dataset.price = head.price; paintPlan(form); }
