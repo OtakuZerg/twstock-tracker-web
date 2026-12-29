@@ -221,6 +221,7 @@
     const five = (role) => week.reduce((sum, row) => sum + row[role] + (bothWeek ? row.otc[role] : 0), 0);
     const rows = [...ROLES.map(([role, name]) => [name, total(role), listed(role), otc(role), five(role), role]), ["合計", all(total), all(listed), both ? all(otc) : null, all(five), ""]];
     const sum = all(total);
+    if (data.flowless) return { today, both: false, bothWeek: false, rows: rows.map(([name, , , , , role]) => [name, null, null, null, null, role]), sentence: `${esc(dateText(data.date))} 三大法人買賣超還在讀取。` };
     return { today, both, bothWeek, rows, sentence: `${esc(dateText(data.date))} 三大法人${both ? "" : "（上市）"}合計${sum >= 0 ? "買超" : "賣超"} ${fmt(Math.abs(sum) / 1e8, 0)} 億。` };
   }
 
@@ -320,7 +321,7 @@
     const names = (list) => list.map((group) => group.name.replace(/(工業|業)$/, "")).join("、");
     const flow = flowsOf(data);
     return `<section class="lead"><h1>大盤：${esc(t.stageLabel || "走勢還在讀取")}</h1>${status(data)}
-        <p>${esc(t.reading || "")}${flow.sentence}上市股票的法人${span(data)}合計${total5 > 0 ? "買超" : "賣超"} ${fmt(Math.abs(total5) / 1e8, 0)} 億${ranked.length > 5 ? `，錢主要進到${esc(names(ranked.slice(0, 3)))}，離開${esc(names(ranked.slice(-3).reverse()))}` : ""}。${roleLine(data)}</p>${attentionLine(data)}</section>
+        <p>${esc(t.reading || "")}${flow.sentence}${data.flowless ? "" : `上市股票的法人${span(data)}合計${total5 > 0 ? "買超" : "賣超"} ${fmt(Math.abs(total5) / 1e8, 0)} 億${ranked.length > 5 ? `，錢主要進到${esc(names(ranked.slice(0, 3)))}，離開${esc(names(ranked.slice(-3).reverse()))}` : ""}。${roleLine(data)}`}</p>${attentionLine(data)}</section>
       ${liveStats({ ...data.live, date: data.date })}
       <dl class="stats">
         <div><dt>加權指數</dt><dd>${fmt(t.close, 0)}<small>${change(t.changePct, 2)}　${esc(data.date)}</small></dd></div>

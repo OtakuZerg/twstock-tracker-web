@@ -175,7 +175,7 @@
       <div><h3>投信：看短期</h3><p><b>${esc(T.runText(b.streak, trend.count))}</b>；近 5 日${b.five ? `${b.five.sum > 0 ? "買超" : b.five.sum < 0 ? "賣超" : "沒有進出"}${b.five.sum ? ` ${fmt(Math.abs(b.five.sum), 0)} 張` : ""}` : "天數不夠"}。</p>
         ${flowTable([["近 5 日", b.five, shareOf(b.share5)], ["近 10 日", b.ten], ["近 20 日", b.twenty, shareOf(b.share20)]])}</div></div>
       ${trend.months.length > 1 ? more("months-flow", `每個月合計（${trend.months.length} 個月）`, table(["月份", "外資（張）", "投信（張）"], trend.months.slice().reverse().map((row, at) => [`${esc(row.month)}${at === 0 ? "（到目前）" : at === trend.months.length - 1 ? `（${row.days} 天）` : ""}`, move(row.foreign, signed(row.foreign, 0, "")), move(row.trust, signed(row.trust, 0, ""))])), open) : ""}
-      <p class="note">買賣超是證交所、櫃買中心每天公布的股數，到 ${esc(trend.date)}。${T.TESTED ? esc(T.TESTED.short) : ""}</p>`;
+      <p class="note">買賣超是證交所、櫃買中心每天公布的股數，到 ${esc(trend.date)}。${esc(T.TESTED.short)}</p>`;
   }
 
   /* ---------- Yearly profits 每年獲利 ---------- */

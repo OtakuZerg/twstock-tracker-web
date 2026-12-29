@@ -91,5 +91,16 @@
   // 個股頁的來源（FinMind 逐日明細）轉成同一種格式；chips.days 已是張
   const fromChips = (days) => (days || []).filter((day) => ok(day.foreign) && ok(day.trust)).map(({ date, foreign, trust }) => ({ date, foreign, trust }));
 
-  globalScope.TwStockFlowTrend = { streak, window, months, describe, runText, compact, series, fromChips };
+  // 數字來自 scripts/backtest_flow_streaks.py（方法與全部結果見 docs/flow_streak_test.md）。只驗過上櫃股票。
+  const TESTED = {
+    short: "過去五年上櫃股票的檢驗：外資或投信連買幾天，之後 20、60 個交易日沒有明顯比較好；外資 60 日累積買超多的，之後 60 個交易日平均只多約 1.7 個百分點。上市股票還沒驗。",
+    rows: [
+      ["外資連買 3 或 5 天", "沒有明顯比較好", "之後 20、60 個交易日和同一天其他股票差不多。"],
+      ["外資 60 日累積買超多", "略好", "累積買超占成交量前兩成的股票，之後 60 個交易日平均多 1.7 個百分點（95% 信賴區間 0.7 到 2.8），但只有 42% 贏過平均。"],
+      ["投信連買 3 或 5 天", "看不出來", "2024 年 6 月以前比平均差、以後比平均好，前後不一致。"]
+    ],
+    note: "檢驗範圍：749 檔目前還在上櫃的股票，2021-12 到 2026-12，只算平均每天成交 2,000 萬元以上的日子，隔天收盤買進，和同一天的其他股票比，沒有扣交易成本。已下櫃的股票不在內，上市股票還沒驗，過去的結果不代表以後。"
+  };
+
+  globalScope.TwStockFlowTrend = { streak, window, months, describe, runText, compact, series, fromChips, TESTED };
 })(typeof globalThis !== "undefined" ? globalThis : self);

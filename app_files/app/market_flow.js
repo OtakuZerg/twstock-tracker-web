@@ -189,6 +189,7 @@
   function describe(group) {
     // 外資和投信分開說；金額不到近一日成交的 1% 就算沒有明顯方向
     const roles = [["foreign5", "外資"], ["trust5", "投信"]].filter(([key]) => Math.abs(group[key] || 0) >= group.value * 0.01).map(([key, name]) => `${name}${group[key] > 0 ? "買" : "賣"}`);
+    if (group.foreign5 === null) roles.push("法人還在讀取");
     const price = Number.isFinite(group.pct5) ? `股價${group.pct5 > 0 ? "漲" : "跌"}` : "";
     return [...(roles.length ? roles : ["外資與投信進出不明顯"]), price].filter(Boolean).join("、");
   }
@@ -200,7 +201,8 @@
 
   // 沒有官方指數的族群用成員漲跌幅的中位數，不讓一兩檔飆股代表整個產業
   function summarize(name, stocks, index = null) {
-    const sum = (key) => stocks.reduce((total, stock) => total + (stock[key] || 0), 0);
+    // 全部都沒有資料就留空，不寫成 0
+    const sum = (key) => (stocks.length && stocks.every((stock) => stock[key] === null) ? null : stocks.reduce((total, stock) => total + (stock[key] || 0), 0));
     const group = {
       name, count: stocks.length, value: sum("value"), basis: index ? "證交所類股指數" : "成員中位數",
       pct: index ? index.pct : middle(stocks.map((stock) => stock.pct)), pct5: index ? index.pct5 : middle(stocks.map((stock) => stock.pct5)),

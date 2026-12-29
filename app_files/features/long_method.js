@@ -25,15 +25,16 @@
 
   /* ---------- Position 現在的位置 ---------- */
 
-  // rows: [日期, 開, 高, 低, 收, 量][]，舊到新。年線方向和一年新高從收盤價算，和回測用同一個定義
+  // rows: [日期, 開, 高, 低, 收, 量][]，舊到新。年線和一年新高從收盤價算，和回測用同一個定義
+  // 手機改讀交易所的 13 個月日線時只有 240 到 265 天，所以滿 240 天就判斷；年線方向要 260 天，不夠時是 null
   function position(rows, price = null) {
     const closes = rows.map((row) => row[4]).filter((value) => value > 0);
-    if (closes.length < 260) return { id: "", days: closes.length };
+    if (closes.length < 240) return { id: "", days: closes.length };
     const close = closes[closes.length - 1];
     const line = (days, skip = 0) => mean(closes.slice(closes.length - days - skip, closes.length - skip));
     const [month, quarter, year] = [20, 60, 240].map((days) => line(days));
     const top = Math.max(...closes.slice(-240));
-    const falling = year <= line(240, 20);
+    const falling = closes.length >= 260 ? year <= line(240, 20) : null;
     const id = close < year || close <= top * (1 - FALLEN / 100) ? "weak"
       : pct(close, month) >= HOT_MONTH || pct(close, year) >= HOT_YEAR ? "hot"
         : close >= top ? "high"
@@ -63,7 +64,8 @@
   };
 
   function headline(who, place) {
-    if (!place.id) return `上市或資料未滿 260 個交易日（目前 ${place.days} 天），還不能判斷位置。`;
+    if (!place.days) return "日線還沒讀到，先不判斷位置。";
+    if (!place.id) return `日線只有 ${place.days} 天，滿 240 天才能判斷位置。`;
     if (who.id === "bad") return `基本面在衰退，先不新增長期部位。${place.id === "weak" ? "手上有的話，先檢查當初買進的理由還在不在。" : ""}`;
     if (who.id === "watch" || who.id === "unknown") return `${who.id === "watch" ? "基本面還要觀察" : "先補齊財報"}，部位先控制在小量。${PLACE[place.id]}`;
     if (who.id === "etf") return `追蹤大盤的 ETF 照原本的定期定額就好，不用看價位。${place.id === "weak" ? "大跌時也繼續扣款。" : ""}`;

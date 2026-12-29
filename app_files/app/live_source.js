@@ -90,7 +90,12 @@
   }
 
   // 法人資料約下午四點後公布；公布前先用前一個完整交易日，並把日期標在畫面上
-  const usableKeys = () => Array.from(days.keys()).sort().filter((key) => days.get(key).twseQuotes && days.get(key).twseInst && days.get(key).totals).slice(-DAYS);
+  // 第一次打開時證交所可能擋下法人表：一天完整的都沒有，就先用只有行情的那一天，法人欄位留空，不讓整頁空等
+  function usableKeys() {
+    const keys = Array.from(days.keys()).sort().filter((key) => days.get(key).twseQuotes);
+    const whole = keys.filter((key) => days.get(key).twseInst && days.get(key).totals);
+    return whole.length ? whole.slice(-DAYS) : keys.slice(-1);
+  }
 
   /* ---------- Risk reminders 風險提醒 ---------- */
 
@@ -250,6 +255,9 @@
     const complete = expected.length === DAYS && expected.every((key) => keys.includes(key)); // 中間缺一天，近 5 日就不完整
     // 中間少一天時仍用正確的起算日算漲跌；缺的那天法人留空，不當成 0
     const records = expected.map(dayRecord);
+    // 上市法人表還沒讀到：上櫃的也先不加總，不把一小部分說成整個產業
+    const flowless = !days.get(lastKey).twseInst || !days.get(lastKey).totals;
+    if (flowless) records.forEach((record) => { record.institutional = {}; record.gaps = ["上市", "上櫃"]; });
     const read = records.filter((record) => keys.includes(record.date));
     const last = records[records.length - 1];
     const revenues = C.view.market?.revenues || {};
@@ -266,9 +274,9 @@
     // 手機沒接中繼時，上櫃只有網站開始整理那天以後的資料
     const otcDays = read.filter((record) => !record.gaps.includes("上櫃")).length;
     const growing = Boolean(globalThis.TwStockWebEnv && !globalThis.TwStockWebEnv.hasRelay() && otcDays && otcDays < read.length && days.get(last.date).tpexQuotes && !last.gaps.length);
-    const late = [!growing && otcDays < read.length || !days.get(last.date).tpexQuotes ? "上櫃股票" : "", complete ? "" : "近 5 日的部分日期", filled(industries) ? "" : "產業分類", last.marginTotal ? "" : "當日融資"].filter(Boolean);
+    const late = [!flowless && !growing && otcDays < read.length || !days.get(last.date).tpexQuotes ? "上櫃股票" : "", flowless ? "三大法人買賣超" : "", complete ? "" : "近 5 日的部分日期", filled(industries) ? "" : "產業分類", last.marginTotal ? "" : "當日融資"].filter(Boolean);
     return {
-      date, index: line, technical, totals, complete, futures: Object.entries(futures.days || {}).sort().slice(-2).map(([day, net]) => ({ date: day, ...net })), marginDate: last.marginTotal ? date : "", daysRead: read.slice(-5).length, industries: F.buildIndustries(stocks, last.sectors, records[0].sectors || {}),
+      date, index: line, technical, totals, complete, flowless, futures: Object.entries(futures.days || {}).sort().slice(-2).map(([day, net]) => ({ date: day, ...net })), marginDate: last.marginTotal ? date : "", daysRead: read.slice(-5).length, industries: F.buildIndustries(stocks, last.sectors, records[0].sectors || {}),
       up: stocks.filter((row) => row.pct > 0).length, down: stocks.filter((row) => row.pct < 0).length,
       risks: risksOf(line, date, stocks),
       note: [late.length ? `資料日期 ${date}。${late.join("、")}${pending ? "還在讀取，目前數字先不含這部分。" : "這次沒抓到，稍後會再試。"}` : "", growing ? `上櫃行情與法人從 12/22 起每天累積，目前 ${otcDays} 天；滿 6 天後才有上櫃的近 5 日漲跌。` : ""].join(""),
@@ -653,6 +661,7 @@
   let epsTables = {};
   let epsLeft = 0;
   let epsJob = null;
+  let epsTried = false;
   function loadEps() {
     return (epsJob ||= (async () => {
       epsTables = (await C.cacheGet("flow:eps"))?.tables || {};
@@ -692,7 +701,7 @@
         if (queue.length) await waitFor(4);
       }
       note("eps", error);
-    })().finally(() => { epsJob = null; notify(); }));
+    })().finally(() => { epsJob = null; epsTried = true; notify(); }));
   }
 
   /* ---------- Institutional history 外資與投信的長短期買賣超 ---------- */
@@ -781,7 +790,7 @@
   // 選股頁：全市場一次算好，資料沒變就沿用
   let picked = { stamp: "", list: [] };
   function pickList() {
-    const stamp = [stampFacts, Boolean(epsJob), snapshot?.date, rows.length, themes.get("5300")?.length, C.view.official?.fetchedAt].join();
+    const stamp = [stampFacts, Boolean(epsJob), epsTried, snapshot?.date, rows.length, themes.get("5300")?.length, C.view.official?.fetchedAt].join();
     if (picked.stamp === stamp) return picked;
     const ai = themes.has("5300") ? new Set(themes.get("5300")) : null;
     const line = index.map((row) => row[0].replace(/-/g, ""));
@@ -792,7 +801,7 @@
         flow: T.describe(T.series(trend?.days || {}, keysFor[row.market === "上櫃" ? "tpex" : "twse"], row.code, row.market), C.view.official?.shares?.[row.code]) };
     });
     const daysOf = (market) => Math.max(0, ...list.filter((item) => item.market === market).map((item) => item.flow.count));
-    picked = { stamp, list, aiReady: Boolean(ai), days: { listed: daysOf("上市"), otc: daysOf("上櫃") }, left: trendLeft, reading: Boolean(epsJob) || !G.latestPeriod(C.view.fundamentals), fundamentals: Object.keys(C.view.fundamentals?.income || {}).length, phone: Boolean(globalThis.TwStockWebEnv) };
+    picked = { stamp, list, aiReady: Boolean(ai), days: { listed: daysOf("上市"), otc: daysOf("上櫃") }, left: trendLeft, reading: Boolean(epsJob) || !epsTried || !G.latestPeriod(C.view.fundamentals), fundamentals: Object.keys(C.view.fundamentals?.income || {}).length, phone: Boolean(globalThis.TwStockWebEnv) };
     return picked;
   }
 

@@ -121,13 +121,16 @@
       ${cards(picks)}
       <section style="display:grid;gap:12px">
         <div><h3>哪一種股票</h3><div class="seg" role="group" aria-label="哪一種股票">${KINDS.map(([id, name]) => tab("kind", id, name, ui.kind)).join("")}</div></div>
-        <div><h3>誰在買</h3><div class="seg" role="group" aria-label="誰在買">${Object.entries(FLOWS).map(([id, item]) => tab("flow", id, item.name, ui.flow)).join("")}</div></div>
+        <div><h3>誰在買</h3><div class="seg" role="group" aria-label="誰在買">${Object.entries(FLOWS).map(([id, item]) => tab("flow", id, item.name, ui.flow)).join("")}</div>
+          <details><summary>法人買超之後，股價有比較好嗎？用過去五年檢驗的結果</summary>
+            <ul>${T.TESTED.rows.map(([name, result, text]) => `<li><b>${esc(name)}：${esc(result)}</b>。${esc(text)}</li>`).join("")}</ul>
+            <p class="note">${esc(T.TESTED.note)}</p></details></div>
         <div><h3>獲利</h3><div class="seg"><button type="button" data-pick-every aria-pressed="${ui.every}">只看每年都成長</button></div></div>
       </section>
       <section><div class="bar"><h2>${found.length} 檔${found.length > shown.length ? `，先列 ${shown.length} 檔` : ""}</h2><div class="seg" role="group" aria-label="看什麼">${tab("view", "eps", "每股盈餘", view)}${tab("view", "profit", "淨利", view)}${tab("view", "flow", "買賣超", view)}</div></div>
         ${found.length ? ({ eps: epsTable, profit: profitTable, flow: flowTable })[view](shown, sort) : "<p>目前沒有同時符合的股票，放寬一個條件再看。</p>"}
         ${found.length > shown.length ? '<p><button type="button" class="plain" data-pick-all>顯示全部</button></p>' : ""}
-        <p class="note" style="margin-top:10px">${view === "flow" ? `單位是張；「股本」是占已發行股數的比例。來源：證交所三大法人買賣超日報、櫃買中心三大法人買賣明細。${T.TESTED ? esc(T.TESTED.text) : ""}` : view === "eps" ? "單位是元。來源：上市公司是證交所個股本益比表，用收盤價除以本益比換算；和損益表核對，九成一差距在 5% 以內，股數變動大的公司差比較多。已有損益表的用公開資訊觀測站的數字。近四季不等於今年全年。" : "單位是億元，歸屬母公司淨利。來源：公開資訊觀測站綜合損益表彙總；彙總表還沒有的用 FinMind 四季相加，打開個股可以看到每一年用哪個來源。今年只有前幾季，只和去年同期比。"}這裡只列已公布的數字，不是買賣建議。</p></section>`;
+        <p class="note" style="margin-top:10px">${view === "flow" ? `單位是張；「股本」是占已發行股數的比例。來源：證交所三大法人買賣超日報、櫃買中心三大法人買賣明細。` : view === "eps" ? "單位是元。來源：上市公司是證交所個股本益比表，用收盤價除以本益比換算；和損益表核對，九成一差距在 5% 以內，股數變動大的公司差比較多。已有損益表的用公開資訊觀測站的數字。近四季不等於今年全年。" : "單位是億元，歸屬母公司淨利。來源：公開資訊觀測站綜合損益表彙總；彙總表還沒有的用 FinMind 四季相加，打開個股可以看到每一年用哪個來源。今年只有前幾季，只和去年同期比。"}這裡只列已公布的數字，不是買賣建議。</p></section>`;
   }
 
   let redraw = () => {};
