@@ -385,26 +385,30 @@
   // 還沒有完整分類的，先寫已公布的數字，再寫還缺什麼
   const gradeNote = (grade) => (!grade ? "正在讀取官方財報" : /^(basic|etf)$/.test(grade.id) ? `${esc(grade.text)}${grade.next ? `<br><span class="muted">${esc(grade.next)}</span>` : ""}` : esc(grade.next || grade.text || ""));
 
-  function stockTable(rows, verdicts, sort, plans) {
-    const columns = plans ? [...STOCK_COLUMNS.slice(0, 3), ["plan", "我的價格"], ...STOCK_COLUMNS.slice(3)] : STOCK_COLUMNS;
+  // named：名單自己帶的項目（代號 → 文字），排在股票名稱後面
+  function stockTable(rows, verdicts, sort, plans, named) {
+    const columns = plans ? [...STOCK_COLUMNS.slice(0, 3), ["plan", "我的價格"], ...STOCK_COLUMNS.slice(3)] : named ? [STOCK_COLUMNS[0], ["item", named.column], ...STOCK_COLUMNS.slice(1)] : STOCK_COLUMNS;
+    const items = new Map(named?.items);
     const list = rows.slice().sort((a, b) => (sort === "verdict" ? (verdicts[a.code]?.grade?.label || "Z").localeCompare(verdicts[b.code]?.grade?.label || "Z") : sort === "name" ? a.code.localeCompare(b.code) : (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity)));
-    return `<div class="scroll"><table><thead><tr>${columns.map(([key, label]) => `<th${key === sort ? ' aria-sort="descending"' : ""}${/verdict|next/.test(key) ? ' class="text"' : ""}>${/next|plan/.test(key) ? label : `<button type="button" data-sort="${key}">${label}${key === sort ? " ↓" : ""}</button>`}</th>`).join("")}</tr></thead><tbody>
-      ${list.map((row) => `<tr><th>${link(row)}</th><td>${esc(I.priceText(row.close))}</td><td>${change(row.pct, 1)}</td>${plans ? `<td>${planText(row, plans[row.code])}</td>` : ""}<td>${change(row.pct5, 1)}</td><td>${yi(row.foreign5)}</td><td>${yi(row.trust5)}</td><td>${yi(row.dealer5)}</td><td>${yi(row.margin5)}</td><td class="text">${W.grade(verdicts[row.code]?.grade)}</td><td class="text wrap">${gradeNote(verdicts[row.code]?.grade)}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="scroll"><table><thead><tr>${columns.map(([key, label]) => `<th${key === sort ? ' aria-sort="descending"' : ""}${/verdict|next|item/.test(key) ? ' class="text"' : ""}>${/next|plan|item/.test(key) ? label : `<button type="button" data-sort="${key}">${label}${key === sort ? " ↓" : ""}</button>`}</th>`).join("")}</tr></thead><tbody>
+      ${list.map((row) => `<tr><th>${link(row)}</th>${named ? `<td class="text item">${esc(items.get(row.code))}</td>` : ""}<td>${esc(I.priceText(row.close))}</td><td>${change(row.pct, 1)}</td>${plans ? `<td>${planText(row, plans[row.code])}</td>` : ""}<td>${change(row.pct5, 1)}</td><td>${yi(row.foreign5)}</td><td>${yi(row.trust5)}</td><td>${yi(row.dealer5)}</td><td>${yi(row.margin5)}</td><td class="text">${W.grade(verdicts[row.code]?.grade)}</td><td class="text wrap">${gradeNote(verdicts[row.code]?.grade)}</td></tr>`).join("")}</tbody></table></div>`;
   }
 
   function groups(data, current, rows, ui) {
     const tab = (kind, name, label = name) => `<a href="#group-${kind}-${encodeURIComponent(name)}"${current.kind === kind && current.name === name ? ' aria-current="page"' : ""}>${esc(label)}</a>`;
     const g = current.summary;
     const short = rows.length > 60 && !ui.all;
+    const lists = globalScope.TwStockGroups?.LISTS || [];
     return `<section class="lead"><h1>${esc(current.title)}</h1>${status(data)}<p>${span(data)}${esc(g.state)}。今日 ${g.up} 檔上漲、${g.down} 檔下跌；${span(data)}外資 ${yi(g.foreign5)}、投信 ${yi(g.trust5)}、自營商 ${yi(g.dealer5)}，合計 ${yi(g.inst5)}；融資近 5 日 ${yi(g.margin5)}。${current.kind === "theme" ? `<a href="#chain-${esc(data.themes.find((item) => item.name === current.name)?.id)}">看上中下游</a>` : ""}</p></section>
       ${current.kind === "mine" ? attention(data, ui) : ""}
       <section style="display:grid;gap:12px">
         <div><h3>我的清單</h3>${data.mine.length ? `<div class="seg">${data.mine.map((item) => tab("mine", item.name)).join("")}</div>` : `<p class="muted">這台裝置還沒有持股或清單。${globalScope.TwStockWebEnv ? '到<a href="#device">設定</a>帶入電腦上的資料，或在下面貼上自選股。' : "在下面貼上自選股就會出現。"}</p>`}</div>
         ${data.themes.length ? `<div><h3>題材（櫃買中心產業價值鏈）</h3><div class="seg">${data.themes.map((item) => tab("theme", item.name)).join("")}</div></div>` : ""}
         ${data.screens?.length ? `<div><h3>全市場篩選（財報到最新一季）</h3><div class="seg">${data.screens.map((item) => tab("screen", item.name, `${item.name}（${item.codes.length}）`)).join("")}</div></div>` : ""}
+        ${lists.length ? `<div><h3>整理好的名單</h3><div class="seg">${lists.map((item) => tab("list", item.name, `${item.name}（${item.items.length}）`)).join("")}</div></div>` : ""}
         <label><b>其他產業</b> <select id="industryPick" style="height:44px;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px"><option value="">選一個產業</option>${data.industries.map((item) => `<option${current.kind === "industry" && current.name === item.name ? " selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>
       </section>
-      <section><div class="bar"><h2>${rows.length} 檔${short ? "，先列成交金額最大的 60 檔" : ""}</h2>${short ? `<button type="button" data-all>顯示全部</button>` : ""}</div>${stockTable(short ? rows.slice().sort((a, b) => b.value - a.value).slice(0, 60) : rows, data.verdicts, ui.sort, current.kind === "mine" ? data.plans : null)}${current.missing?.length ? `<p class="note">這 ${current.missing.length} 檔還沒有當日行情（上櫃資料未到、興櫃或停牌）：${current.missing.map((code) => `<a href="#stock-${esc(code)}">${esc(code)}</a>`).join("、")}</p>` : ""}</section>${data.editable ? importForm(data, current) : ""}`;
+      <section><div class="bar"><h2>${rows.length} 檔${short ? "，先列成交金額最大的 60 檔" : ""}</h2>${short ? `<button type="button" data-all>顯示全部</button>` : ""}</div>${stockTable(short ? rows.slice().sort((a, b) => b.value - a.value).slice(0, 60) : rows, data.verdicts, ui.sort, current.kind === "mine" ? data.plans : null, current.list)}${current.list ? `<p class="note">名單出處：${esc(current.list.source)}，代號在 ${esc(current.list.checked)} 核對過。${esc(current.list.note)}</p>` : ""}${current.missing?.length ? `<p class="note">這 ${current.missing.length} 檔還沒有當日行情（上櫃資料未到、興櫃或停牌）：${current.missing.map((code) => `<a href="#stock-${esc(code)}">${esc(code)}</a>`).join("、")}</p>` : ""}</section>${data.editable ? importForm(data, current) : ""}`;
   }
 
   const importForm = (data, current) => `<section class="two">

@@ -34,6 +34,7 @@ button{cursor:pointer}
 .find ul{position:absolute;inset:48px 0 auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px;list-style:none;box-shadow:0 8px 24px #0003}
 .find li a{display:flex;justify-content:space-between;padding:10px;border-radius:6px;color:inherit;text-decoration:none}.find li a:hover,.find li a:focus{background:var(--soft)}
 main{max-width:1240px;margin:auto;padding:24px 20px 72px;display:grid;gap:36px}
+.release{max-width:1240px;margin:auto;padding:8px 20px 0;font-size:14px;color:var(--muted)}.release strong,.release time{color:var(--ink);font-weight:700;white-space:nowrap}.release span{display:block;color:var(--pending);font-weight:600}
 .fresh{max-width:1240px;margin:auto;padding:8px 20px 0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted)}
 .fresh button{min-height:36px;padding:4px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-weight:600}
 .lead{display:grid;gap:8px}.lead p{max-width:62ch}
@@ -51,7 +52,7 @@ a{color:var(--accent)}
 table{width:100%;border-collapse:collapse}
 th,td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 th:first-child,td:first-child{text-align:left}thead th{font-size:14px;font-weight:500;color:var(--muted)}
-td.text,th.text{text-align:left}td.wrap{white-space:normal;min-width:220px}
+td.text,th.text{text-align:left}td.wrap{white-space:normal;min-width:220px}td.item{white-space:normal;min-width:7.5em}
 td small,th small{display:block;color:var(--muted);font-weight:400;font-size:13px}
 td a,th a{color:var(--accent);font-weight:600;text-underline-offset:3px}
 thead button{background:none;border:0;padding:4px 0;color:inherit}thead [aria-sort] button{color:var(--ink);font-weight:700}
@@ -92,7 +93,7 @@ details.more>summary{cursor:pointer;padding:12px 0;font-weight:700;min-height:44
 .top nav a{flex:1 1 0;display:grid;place-items:center;text-align:center;min-width:0;min-height:54px;padding:4px 1vw;border-radius:0;border-top:3px solid transparent;font-size:clamp(13px,3.5vw,15px);color:var(--muted)}.top nav a[aria-current]{background:none;color:var(--accent);border-top-color:var(--accent)}
 @media(max-width:350px){.top nav a{white-space:normal}}
 html.settle,html.settle body{overflow:visible}html.settle body{height:calc(100dvh + 2px)}
-.fresh{padding:8px 16px 0;flex-wrap:nowrap}.fresh button{flex:none;min-height:44px}main{padding:20px 16px 28px}.jump{top:0;margin-inline:-16px;padding-inline:16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.jump>*{flex:none}
+.release{padding:8px 16px 0}.fresh{padding:8px 16px 0;flex-wrap:nowrap}.fresh button{flex:none;min-height:44px}main{padding:20px 16px 28px}.jump{top:0;margin-inline:-16px;padding-inline:16px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.jump>*{flex:none}
 /* 欄位不多的表格縮到一個畫面寬；欄位多的維持左右滑，右邊淡出表示後面還有 */
 .fit th,.fit td{padding-right:8px}.fit th:last-child,.fit td:last-child{padding-right:0}.fit thead th,.fit td.text{white-space:normal}.fit thead th{word-break:keep-all}.fit td.text a{white-space:nowrap}.fit small{font-size:12px}
 .more-right{mask-image:linear-gradient(90deg,#000 calc(100% - 40px),#0004)}

@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "26.15";
+const APP_VERSION = "26.17";
 const STORAGE_KEY = "tsmcTerafabStockRadarV1";
 const LOCAL_STORAGE_BACKUP_MODE = "compact-preferences-v1";
 const DEVICE_SNAPSHOT_KIND = "twstock-device-snapshot";
@@ -1965,6 +1965,7 @@ const AI_SUPPLY_CHAIN_STOCKS = {
   "8081": { name: "致新", suffix: "TW", sector: "PMIC / 電源管理 IC（不是 MOSFET 本體）" },
   "6719": { name: "力智", suffix: "TW", sector: "PMIC / 電源管理 IC（不是 MOSFET 本體）" },
   "2458": { name: "義隆", suffix: "TW", sector: "觸控 / MCU" },
+  "6679": { name: "鈺太", suffix: "TWO", officialIndustry: "24", sector: "MEMS 麥克風 / 音訊與電源 IC" },
   "2436": { name: "偉詮電", suffix: "TW", sector: "電源管理 IC / USB PD" },
   "3227": { name: "原相", suffix: "TW", sector: "感測 IC" },
   "5471": { name: "松翰", suffix: "TW", sector: "MCU / 影像控制 IC" },
@@ -2027,7 +2028,7 @@ const AI_SUPPLY_CHAIN_THEME_CODES = {
   memory: uniqueList(["2408", "2344", "6770", "2337", "8299", "2451", "3260", "8271", "4967", "8088", "5289", "8277", "3006", "5351", "6485", "6239", "8150", "8131", "6257", "2449", "3264", ...NEXT_WAVE_LAYER3_STORAGE_CODES, ...UNDERDEVELOPED_ENTERPRISE_STORAGE_CODES]),
   thermal: uniqueList([...AI_SERVER_POWER_THERMAL_CODES, "3665", "3023", "6781", "6121", "3323", "3625", "4931", "3211", "6525", ...UNDERDEVELOPED_POWER_PMIC_CODES]),
   grid: ["1513", "1514", "1503", "1519", "1618", "1605", "1609", "1608", "1612", "2371", "1504"],
-  icdesign: uniqueList(["6415", "3443", "3661", "6531", "5269", "6104", "6202", "3035", "3529", "4966", "6788", "6761", "2388", "2379", "2454", "3034", "6138", "6693", "5274", "6643", "6756", "8081", "6719", "2458", "2436", "3227", "5471", "4919", "5309", ...NEXT_WAVE_LAYER3_CONTROLLER_CODES, ...UNDERDEVELOPED_BMC_TELEMETRY_SENSOR_CODES]),
+  icdesign: uniqueList(["6415", "3443", "3661", "6531", "5269", "6104", "6202", "3035", "3529", "4966", "6788", "6761", "2388", "2379", "2454", "3034", "6138", "6693", "5274", "6643", "6756", "8081", "6719", "2458", "6679", "2436", "3227", "5471", "4919", "5309", ...NEXT_WAVE_LAYER3_CONTROLLER_CODES, ...UNDERDEVELOPED_BMC_TELEMETRY_SENSOR_CODES]),
   ems: uniqueList(["2317", "2382", "3231", "6669", "2324", "4938", "2356", "3706", "2352", "2301", "3013", "8210", "2059", "3693", "3022", "6414", "2395", "8114", "6579", "8050", "4916", "6166", "3515", "2376", "2357", "2377", ...NEXT_WAVE_LAYER1_INTERCONNECT_CODES, ...NEXT_WAVE_LAYER1_RACK_CODES, ...UNDERDEVELOPED_AI_SOFTWARE_SECURITY_SI_CODES]),
   robot: uniqueList(["2049", "1590", "4583", "4576", "2464", "6215", "2359", "6166", "2395", "6414", "1583", "1597", "4526", "4533", "4561", "6603", "6609", "8027", "1569", "8033", "2634", "4916", "4572", "8222", "2630", "3022", ...UNDERDEVELOPED_MACHINE_VISION_INDUSTRIAL_AI_CODES, ...AI_FACTORY_MODELS_APPS_CODES])
 };

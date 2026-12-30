@@ -84,11 +84,13 @@
     mark("#groups");
     const mine = data.mine.find((item) => item.name === name);
     const theme = data.themes.find((item) => item.name === name);
-    const rows = kind === "industry" ? Array.from(stocks.values()).filter((row) => row.industry === name) : ((kind === "mine" ? mine : kind === "screen" ? data.screens?.find((item) => item.name === name) : theme)?.codes || []).map((code) => stocks.get(code)).filter(Boolean);
-    const missing = kind === "mine" ? (mine?.codes || []).filter((code) => !stocks.has(code)) : [];
+    const list = kind === "list" ? globalThis.TwStockGroups.LISTS.find((item) => item.name === name) : null;
+    const listed = list?.items.map(([code]) => code);
+    const rows = kind === "industry" ? Array.from(stocks.values()).filter((row) => row.industry === name) : (listed || (kind === "mine" ? mine : kind === "screen" ? data.screens?.find((item) => item.name === name) : theme)?.codes || []).map((code) => stocks.get(code)).filter(Boolean);
+    const missing = (listed || (kind === "mine" && mine?.codes) || []).filter((code) => !stocks.has(code));
     const summary = kind === "industry" ? data.industries.find((item) => item.name === name) : F.summarize(name, rows);
     if (!summary) return showMarket();
-    main.innerHTML = V.groups(data, { kind, name, title: name, summary, missing, removable: mine?.removable }, rows, { ...ui, sort: sortOf(kind === "mine" ? "name" : "foreign5") });
+    main.innerHTML = V.groups(data, { kind, name, title: name, summary, missing, list, removable: mine?.removable }, rows, { ...ui, sort: sortOf(kind === "mine" ? "name" : "foreign5") });
     draw.run = () => {};
     source.watch?.(rows.slice().sort((a, b) => b.value - a.value).map((row) => row.code));
     return undefined;
@@ -321,6 +323,13 @@
     touching = true;
     for (const type of ["touchend", "touchcancel"]) event.target.addEventListener(type, lifted, { passive: true, once: true });
   }, { passive: true });
+
+  // 版本寫在 app.html。資料夾換成新版、外掛還沒重新載入時，畫面是新檔案，Chrome 執行的仍是舊版，要講清楚
+  const release = document.querySelector("#release");
+  const running = globalThis.chrome?.runtime?.getManifest?.().version;
+  if (running && `v${running}` !== release.querySelector("strong").textContent) {
+    release.append(Object.assign(document.createElement("span"), { textContent: `Chrome 還在執行 v${running}。請到「擴充功能」頁（chrome://extensions）按這個外掛的重新載入。` }));
+  }
 
   Promise.all([source.market(), source.stocks()]).then(([market, rows]) => {
     data = source.current?.().data || market;
