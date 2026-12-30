@@ -783,6 +783,7 @@
     const averageVolume20 = average(rows.slice(-21, -1).map((row) => row.volume));
     const volumeRatio = averageVolume20 > 0 ? last.volume / averageVolume20 : null;
     const changePct = rows.length > 1 ? pct(close, rows[rows.length - 2].close) : null;
+    const change = rows.length > 1 ? close - rows[rows.length - 2].close : null;
     const { ma20, ma60, ma240 } = averages;
     const longLine = Number.isFinite(ma240) ? ma240 : ma60;
     const longName = Number.isFinite(ma240) ? "年線" : "季線";
@@ -812,7 +813,7 @@
         : volumeRatio <= 0.6 ? `量縮，只有 20 日均量的 ${fmt(volumeRatio * 100, 0)}%`
           : `量能接近平常（20 日均量的 ${fmt(volumeRatio * 100, 0)}%）`;
     return {
-      ready: true, count: rows.length, date: last.date, close, changePct, ...averages, ...bias, slope20, slope60,
+      ready: true, count: rows.length, date: last.date, close, change, changePct, ...averages, ...bias, slope20, slope60,
       rsi: rsi14(rows), high52, low52, fromHighPct: pct(close, high52), fromLowPct: pct(close, low52), fullYear: rows.length >= 252,
       volume: last.volume / 1000, averageVolume20: averageVolume20 === null ? null : averageVolume20 / 1000, volumeRatio, volumeText,
       turnover20: average(rows.slice(-20).map((row) => row.close * row.volume)),

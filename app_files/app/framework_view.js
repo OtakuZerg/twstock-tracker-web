@@ -8,7 +8,7 @@
   const I = globalThis.TwStockInsight;
   const R = globalThis.TwStockInsightRenderer;
   const F = globalThis.TwStockFramework;
-  const { esc, change, move, table } = R;
+  const { esc, change, changes, changeCell, move, table } = R;
   const { fmt, signed, priceText } = I;
   const L = globalThis.TwStockMethodView;
   const ok = Number.isFinite;
@@ -237,7 +237,7 @@
   function industry(item, ui) {
     const { chains, peers } = item;
     if (!chains.length || !peers) return `<p>${esc(item.chainNote || "產業價值鏈平台沒有收錄這檔。")}</p>`;
-    const rows = [peers.me, ...peers.rows].map((row, index) => [index ? stockLink(row) : `${esc(row.name)}（本檔）<small>${esc(row.code)}</small>`, change(row.pct5), ...["foreign5", "trust5"].map((key) => (ok(row[key]) ? move(row[key], signed(row[key] / 1e8, 1, " 億")) : "-")), change(row.yoy), change(row.cum), ok(row.gm) ? pct(row.gm) : item.officialReady ? "-" : "讀取中", fmt(row.pe)]);
+    const rows = [peers.me, ...peers.rows].map((row, index) => [index ? stockLink(row) : `${esc(row.name)}（本檔）<small>${esc(row.code)}</small>`, changeCell(row.change5, row.pct5), ...["foreign5", "trust5"].map((key) => (ok(row[key]) ? move(row[key], signed(row[key] / 1e8, 1, " 億")) : "-")), change(row.yoy), change(row.cum), ok(row.gm) ? pct(row.gm) : item.officialReady ? "-" : "讀取中", fmt(row.pe)]);
     const nodes = peers.options?.length > 1 ? `<label class="inline">換一個環節 <select data-insight-node>${peers.options.map((option) => `<option value="${option.index}"${option.selected ? " selected" : ""}>${esc(option.label)}</option>`).join("")}</select></label>` : "";
     return `<p>${esc(chains[0].industry)}${chains[0].stage ? `的${esc(chains[0].stage)}` : ""}，${esc(chains[0].node)}，同環節 ${peers.all} 家。${ui.group ? `所屬「${esc(ui.group.name)}」：${esc(ui.group.state)}，近 5 日外資 ${ok(ui.group.foreign5) ? signed(ui.group.foreign5 / 1e8, 0, " 億") : "還在讀取"}、投信 ${ok(ui.group.trust5) ? signed(ui.group.trust5 / 1e8, 0, " 億") : "還在讀取"}。` : ""}</p>${nodes}
       ${table(["公司", "近 5 日", "外資 5 日", "投信 5 日", "營收年增", "累計年增", "毛利率", "本益比"], rows)}<p class="note" style="margin-top:8px">列出營收規模最接近的公司，同環節不一定直接競爭。${chains[0].id ? `<a href="#chain-${esc(chains[0].industryId)}-${esc(chains[0].id)}">看整條產業鏈</a>` : ""}</p>`;
@@ -306,7 +306,7 @@
     const t = item.model.technical;
     const q = I.currentQuote(item);
     const live = Boolean(q);
-    return { price: live ? q.price : t.close, html: `${esc(priceText(live ? q.price : t.close))}<small>${change(live ? q.pct : t.changePct, 2)}</small><small class="muted">${esc(live ? `${q.sourceDate.slice(5).replace("-", "/")} ${String(q.sourceTime || "").slice(0, 5)}` : t.date)}</small>` };
+    return { price: live ? q.price : t.close, html: `${esc(priceText(live ? q.price : t.close))}<small>${changes(live ? q.change : t.change, live ? q.pct : t.changePct)}</small><small class="muted">${esc(live ? `${q.sourceDate.slice(5).replace("-", "/")} ${String(q.sourceTime || "").slice(0, 5)}` : t.date)}</small>` };
   }
 
   /* ---------- Page 整頁 ---------- */
@@ -317,13 +317,15 @@
     const t = m.technical;
     const etf = m.kind === "etf";
     const meta = `${esc([m.code, m.market, m.industry].filter(Boolean).join("　"))}　${kindBadges(item.facts?.kind)}`;
-    if (!t.ready && item.pending) return `<section class="stock-head"><div><p class="muted">${meta}</p><h1>${esc(m.name)}</h1></div></section><p role="status" class="muted">${esc(item.pending)}</p>
+    const tags = globalThis.TwStockTagView?.stockTags(m.code, m.industry, Boolean(m.industry) && !etf) || "";
+    if (!t.ready && item.pending) return `<section class="stock-head"><div><p class="muted">${meta}</p><h1>${esc(m.name)}</h1></div></section>${tags}<p role="status" class="muted">${esc(item.pending)}</p>
       ${item.live && !etf ? `<section id="ask"><h2>5 個問題看懂公司</h2>${questions(item, item.notes).rows}</section><section id="news"><h2>公告</h2>${announcements(item)}</section>` : ""}`;
     const waiting = item.pending && f.grade.id === "unknown";
     const head = priceHead(item);
     const asks = etf ? null : questions(item, item.notes);
     return `<section class="stock-head"><div><p class="muted">${meta}</p><h1>${esc(m.name)}</h1></div>
         <p class="price" id="livePrice">${head.html}</p></section>
+      ${tags}
       ${item.pending ? `<p class="note" role="status">${esc(item.pending)}</p>` : ""}
       <dl class="sum">${etf ? "" : `<dt>分類</dt><dd>${waiting ? (item.limited ? "FinMind 每小時免費額度用完了，財報補齊後才分類，約一小時後再打開。" : "財報還在讀取，讀完才分類。") : `${grade(f.grade)} <b>${esc(f.grade.text)}</b><br>${esc(f.grade.reasons.join("；"))}`}</dd>${waiting || !f.risks.length ? "" : `<dt>最大風險</dt><dd>${esc(f.risks[0])}</dd>`}`}<dt>接下來看什麼</dt><dd>${esc(f.next.join("；"))}</dd><dt>長線怎麼做</dt><dd>${L.summary(item)}<a href="#long" data-jump>看買賣價位</a></dd></dl>
       <nav class="seg jump" aria-label="個股內容"><a href="#chart" data-jump>線型</a><a href="#long" data-jump>買賣價位</a>${item.live ? '<a href="#plan" data-jump>我的計畫</a><a href="#news" data-jump>公告</a>' : ""}${etf ? "" : '<a href="#ask" data-jump>5 個問題</a><a href="#five" data-jump>5 大檢查</a><a href="#yearly" data-jump>每年獲利</a><a href="#industry" data-jump>產業</a><a href="#verify" data-jump>財務驗證</a><a href="#value" data-jump>估值</a>'}<a href="#tech" data-jump>賣壓</a><a href="#chips" data-jump>籌碼</a></nav>

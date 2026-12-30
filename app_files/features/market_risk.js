@@ -19,6 +19,7 @@
     const ma20 = mean(closes.slice(-20));
     const ma10 = mean(closes.slice(-10));
     const day = (at) => (closes[closes.length - at] / closes[closes.length - at - 1] - 1) * 100;
+    const points = (at) => { const value = closes[closes.length - at] - closes[closes.length - at - 1]; return `${value > 0 ? "+" : ""}${value.toFixed(0)} 點（${signed(day(at))}）`; };
     const high60 = Math.max(...closes.slice(-60));
     const nearHigh = now >= high60 * 0.98;
     const lastMargin = margins[margins.length - 1];
@@ -31,7 +32,7 @@
         "有槓桿的部位先檢查；現股不一定要動", "yes", "在月線下的日子，之後 20 日再跌 8% 以上的機會是 20%，在月線上是 10%。平均報酬差不多，差別在風險"),
       row("weak-breadth", "down", "指數近高點，但多數股票沒跟上", ok(breadth) ? nearHigh && breadth < 50 : null, `離 60 日高點 ${signed((now / high60 - 1) * 100)}，近 5 日上漲的股票占 ${fmt(breadth, 0)}%`,
         "檢查弱勢股和槓桿", "none", "缺少全市場個股的長期歷史，還不能驗證"),
-      row("double-drop", "down", "單日跌 3% 後，隔天再破低", day(2) <= -3 && day(1) < 0, `最近兩日 ${signed(day(2))}、${signed(day(1))}`,
+      row("double-drop", "down", "單日跌 3% 後，隔天再破低", day(2) <= -3 && day(1) < 0, `最近兩日 ${points(2)}、${points(1)}`,
         "先降槓桿，不急著接", "mixed", "39 次：之後 20 日再跌 8% 以上的有 11 次（28%），但平均是 +2.8%，26 次收高"),
       row("overheated", "down", "20 日漲超過 10%", back(20) > 10, `近 20 日 ${signed(back(20))}`,
         "筆記建議不追高", "no", "46 次：之後 20 日平均 +2.2%，32 次收高，沒有比較差"),

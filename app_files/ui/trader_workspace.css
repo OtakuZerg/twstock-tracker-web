@@ -233,6 +233,9 @@
   min-width: 0;
 }
 
+.trader-holding-chip-quote { flex-wrap: wrap; } /* 窄螢幕放不下「元 / %」時換到下一行，不截斷 */
+.trader-holding-chip-quote > small { margin-left: auto; }
+
 .trader-holding-chip-title > strong,
 .trader-holding-chip-quote > strong {
   flex: 0 0 auto;
@@ -788,6 +791,7 @@
 .quicklook-name { white-space: nowrap; }
 .quicklook-name span { color: var(--muted); font-size: 0.76rem; }
 .quicklook-num { text-align: right; white-space: nowrap; font-weight: 800; font-variant-numeric: tabular-nums; }
+.quicklook-num small { display: block; font-size: 0.7rem; }
 .quicklook-chip-cell { width: 36%; }
 .quicklook-chips { display: flex; flex-wrap: wrap; gap: 3px; }
 .quicklook-chip {

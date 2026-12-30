@@ -26,6 +26,16 @@
 
   const change = (value, digits = 1, suffix = "%") => move(value, signed(value, digits, suffix));
 
+  // 價格漲跌一律同時寫多少點或多少元，再寫百分比；其中一個沒有資料時只寫有的那個，不推算
+  const amount = (value, unit) => signed(value, 2, ` ${unit}`);
+  const changes = (value, percent, unit = "元", digits = 2) => (!Number.isFinite(value) ? change(percent, digits)
+    : move(value, `${amount(value, unit)}${Number.isFinite(percent) ? `（${signed(percent, digits)}）` : ""}`));
+  // 表格用：百分比在上、點數或元在下，不多占欄寬
+  const changeCell = (value, percent, unit = "元", digits = 1) => (Number.isFinite(value) && Number.isFinite(percent)
+    ? `<span class="${percent > 0 ? "up" : percent < 0 ? "down" : ""}">${esc(signed(percent, digits))} <small>${esc(amount(value, unit))}</small></span>` : changes(value, percent, unit, digits));
+  // 收盤資料沒有漲跌的那一天是官方不比價，不寫成平盤
+  const dayCell = (row) => (row.change === null && !row.live ? "<span class=\"muted\">不比價</span>" : changeCell(row.change, row.pct));
+
   function table(headers, rows, options = {}) {
     if (!rows.length) return `<p class="si-empty">${esc(options.empty || "沒有資料")}</p>`;
     return `<div class="si-table-wrap"><table class="si-table${options.wide ? " si-table-wide" : ""}">
@@ -113,7 +123,7 @@
         <p class="si-meta">${esc([model.code, model.market, model.industry].filter(Boolean).join("　"))}</p>
         <h2>${esc(model.name)}</h2>
       </div>
-      <div class="si-price">${technical.ready ? `<strong>${esc(price(technical.close))}</strong>${change(technical.changePct, 2)}<small>${esc(technical.date)}</small>` : "<small>沒有股價</small>"}</div>
+      <div class="si-price">${technical.ready ? `<strong>${esc(price(technical.close))}</strong>${changes(technical.change, technical.changePct)}<small>${esc(technical.date)}</small>` : "<small>沒有股價</small>"}</div>
     </header>`;
     if (loading) {
       return `<section class="si-verdict" aria-busy="true">${header}<p class="si-loading">正在讀取 ${esc(options.pending || "資料")}，讀完才下結論。</p></section>`;
@@ -300,7 +310,7 @@
     const row = (label, read) => [label, read(a), read(b)];
     const rows = [
       row(a.framework ? "分類" : "結論", (m) => (m.framework ? `<b>${esc(m.framework.grade.label)}</b>　${esc(m.framework.grade.text)}` : badge(m.decision))),
-      row("股價", (m) => (m.technical.ready ? `${price(m.technical.close)} ${change(m.technical.changePct, 2)}` : "-")),
+      row("股價", (m) => (m.technical.ready ? `${price(m.technical.close)} ${changes(m.technical.change, m.technical.changePct)}` : "-")),
       row("月營收年增／累計", (m) => (m.revenue ? `${change(m.revenue.yoy)}／${change(m.revenue.cumYoy)}` : "-")),
       row("最新季 EPS", (m) => (last(m).period ? `${esc(last(m).period)}　${fmt(last(m).eps, 2)}` : "-")),
       row("單季淨利年增", (m) => change(last(m).netIncomeYoy)),
@@ -335,7 +345,7 @@
       return `<tr>
         <th scope="row"><button type="button" class="si-link" data-insight-open="${esc(row.code)}">${esc(row.name)}</button><small>${esc(row.code)}</small></th>
         <td>${verdict ? badge(verdict) : "<span class=\"si-badge si-badge-none\">還沒分析</span>"}</td>
-        <td>${price(row.close)}<small>${change(row.changePct, 2)}</small></td>
+        <td>${price(row.close)}<small>${changes(row.change, row.changePct)}</small></td>
         <td>${change(row.yoy)}</td><td>${fmt(row.pe)}</td><td>${Number.isFinite(row.dividendYield) ? `${fmt(row.dividendYield)}%` : "-"}</td>
         <td class="si-next">${esc(verdict?.next || row.industry || "")}</td></tr>`;
     };
@@ -362,5 +372,5 @@
       </details>`;
   }
 
-  globalScope.TwStockInsightRenderer = { esc, badge, table, move, change, yi, renderRules, renderDividends, renderSources, renderVerdict, renderDetails, renderComparison, renderWatchlist };
+  globalScope.TwStockInsightRenderer = { esc, badge, table, move, change, changes, changeCell, dayCell, yi, renderRules, renderDividends, renderSources, renderVerdict, renderDetails, renderComparison, renderWatchlist };
 })(typeof globalThis !== "undefined" ? globalThis : self);

@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "delivery": {
     "mode": "bundled-fallback",
-    "generatedAt": "2026-12-30T15:16:07.227Z",
+    "generatedAt": "2026-12-30T16:07:15.988Z",
     "scheduleMinutes": 0,
     "freshSources": [],
     "note": "版本附帶的隱私清理備援快照；公開站部署後改由 GitHub Actions 定時產生延遲行情。"
@@ -11,7 +11,7 @@
     "errors": [],
     "delivery": {
       "mode": "bundled-fallback",
-      "generatedAt": "2026-12-30T15:16:07.227Z",
+      "generatedAt": "2026-12-30T16:07:15.988Z",
       "scheduleMinutes": 0,
       "freshSources": [],
       "note": "版本附帶的隱私清理備援快照；公開站部署後改由 GitHub Actions 定時產生延遲行情。"
@@ -19,11 +19,11 @@
   },
   "afterCloseSnapshot": {
     "schemaVersion": 2,
-    "generatedAt": "2026-12-30T15:16:07.227Z",
+    "generatedAt": "2026-12-30T16:07:15.988Z",
     "attemptedDate": null,
     "attemptCount": 0,
     "asOf": "2026-05-12",
-    "targetCount": 434,
+    "targetCount": 575,
     "universe": [
       {
         "code": "00403A",
@@ -246,8 +246,33 @@
         "suffix": "TW"
       },
       {
+        "code": "1201",
+        "name": "味全",
+        "suffix": "TW"
+      },
+      {
         "code": "1216",
         "name": "統一",
+        "suffix": "TW"
+      },
+      {
+        "code": "1217",
+        "name": "愛之味",
+        "suffix": "TW"
+      },
+      {
+        "code": "1218",
+        "name": "泰山",
+        "suffix": "TW"
+      },
+      {
+        "code": "1227",
+        "name": "佳格",
+        "suffix": "TW"
+      },
+      {
+        "code": "1229",
+        "name": "聯華",
         "suffix": "TW"
       },
       {
@@ -258,6 +283,11 @@
       {
         "code": "1303",
         "name": "南亞",
+        "suffix": "TW"
+      },
+      {
+        "code": "1313",
+        "name": "聯成",
         "suffix": "TW"
       },
       {
@@ -406,8 +436,23 @@
         "suffix": "TW"
       },
       {
+        "code": "2208",
+        "name": "台船",
+        "suffix": "TW"
+      },
+      {
+        "code": "2233",
+        "name": "宇隆",
+        "suffix": "TW"
+      },
+      {
         "code": "2247",
         "name": "汎德永業",
+        "suffix": "TW"
+      },
+      {
+        "code": "2258",
+        "name": "鴻華先進-創",
         "suffix": "TW"
       },
       {
@@ -448,6 +493,11 @@
       {
         "code": "2327",
         "name": "國巨",
+        "suffix": "TW"
+      },
+      {
+        "code": "2328",
+        "name": "廣宇",
         "suffix": "TW"
       },
       {
@@ -496,6 +546,16 @@
         "suffix": "TW"
       },
       {
+        "code": "2354",
+        "name": "鴻準",
+        "suffix": "TW"
+      },
+      {
+        "code": "2355",
+        "name": "敬鵬",
+        "suffix": "TW"
+      },
+      {
         "code": "2356",
         "name": "英業達",
         "suffix": "TW"
@@ -516,6 +576,11 @@
         "suffix": "TW"
       },
       {
+        "code": "2363",
+        "name": "矽統",
+        "suffix": "TW"
+      },
+      {
         "code": "2365",
         "name": "昆盈",
         "suffix": "TW"
@@ -528,6 +593,11 @@
       {
         "code": "2368",
         "name": "金像電",
+        "suffix": "TW"
+      },
+      {
+        "code": "2369",
+        "name": "菱生",
         "suffix": "TW"
       },
       {
@@ -601,6 +671,11 @@
         "suffix": "TW"
       },
       {
+        "code": "2409",
+        "name": "友達",
+        "suffix": "TW"
+      },
+      {
         "code": "2412",
         "name": "中華電",
         "suffix": "TW"
@@ -638,6 +713,11 @@
       {
         "code": "2451",
         "name": "創見",
+        "suffix": "TW"
+      },
+      {
+        "code": "2453",
+        "name": "凌群",
         "suffix": "TW"
       },
       {
@@ -726,8 +806,58 @@
         "suffix": "TW"
       },
       {
+        "code": "2605",
+        "name": "新興",
+        "suffix": "TW"
+      },
+      {
+        "code": "2606",
+        "name": "裕民",
+        "suffix": "TW"
+      },
+      {
+        "code": "2607",
+        "name": "榮運",
+        "suffix": "TW"
+      },
+      {
+        "code": "2608",
+        "name": "嘉里大榮",
+        "suffix": "TW"
+      },
+      {
         "code": "2609",
         "name": "陽明",
+        "suffix": "TW"
+      },
+      {
+        "code": "2610",
+        "name": "華航",
+        "suffix": "TW"
+      },
+      {
+        "code": "2611",
+        "name": "志信",
+        "suffix": "TW"
+      },
+      {
+        "code": "2612",
+        "name": "中航",
+        "suffix": "TW"
+      },
+      {
+        "code": "2613",
+        "name": "中櫃",
+        "suffix": "TW"
+      },
+      {
+        "code": "2615",
+        "name": "萬海",
+        "suffix": "TW"
+      },
+      {
+        "code": "2617",
+        "name": "台航",
         "suffix": "TW"
       },
       {
@@ -746,8 +876,33 @@
         "suffix": "TW"
       },
       {
+        "code": "2636",
+        "name": "台驊控股",
+        "suffix": "TW"
+      },
+      {
+        "code": "2637",
+        "name": "慧洋-KY",
+        "suffix": "TW"
+      },
+      {
+        "code": "2641",
+        "name": "正德",
+        "suffix": "TWO"
+      },
+      {
+        "code": "2643",
+        "name": "捷迅",
+        "suffix": "TWO"
+      },
+      {
         "code": "2645",
         "name": "長榮航太",
+        "suffix": "TW"
+      },
+      {
+        "code": "2646",
+        "name": "星宇航空",
         "suffix": "TW"
       },
       {
@@ -806,6 +961,26 @@
         "suffix": "TW"
       },
       {
+        "code": "2912",
+        "name": "統一超",
+        "suffix": "TW"
+      },
+      {
+        "code": "2945",
+        "name": "三商家購",
+        "suffix": "TW"
+      },
+      {
+        "code": "3004",
+        "name": "豐達科",
+        "suffix": "TW"
+      },
+      {
+        "code": "3005",
+        "name": "神基",
+        "suffix": "TW"
+      },
+      {
         "code": "3006",
         "name": "晶豪科",
         "suffix": "TW"
@@ -856,6 +1031,11 @@
         "suffix": "TW"
       },
       {
+        "code": "3028",
+        "name": "增你強",
+        "suffix": "TW"
+      },
+      {
         "code": "3029",
         "name": "零壹",
         "suffix": "TW"
@@ -866,6 +1046,11 @@
         "suffix": "TW"
       },
       {
+        "code": "3033",
+        "name": "威健",
+        "suffix": "TW"
+      },
+      {
         "code": "3034",
         "name": "聯詠",
         "suffix": "TW"
@@ -873,6 +1058,11 @@
       {
         "code": "3035",
         "name": "智原",
+        "suffix": "TW"
+      },
+      {
+        "code": "3036",
+        "name": "文曄",
         "suffix": "TW"
       },
       {
@@ -896,8 +1086,18 @@
         "suffix": "TW"
       },
       {
+        "code": "3055",
+        "name": "蔚華科",
+        "suffix": "TW"
+      },
+      {
         "code": "3059",
         "name": "華晶科",
+        "suffix": "TW"
+      },
+      {
+        "code": "3062",
+        "name": "建漢",
         "suffix": "TW"
       },
       {
@@ -928,6 +1128,11 @@
       {
         "code": "3135",
         "name": "凌航",
+        "suffix": "TW"
+      },
+      {
+        "code": "3138",
+        "name": "耀登",
         "suffix": "TW"
       },
       {
@@ -991,6 +1196,11 @@
         "suffix": "TWO"
       },
       {
+        "code": "3257",
+        "name": "虹冠電",
+        "suffix": "TW"
+      },
+      {
         "code": "3260",
         "name": "威剛",
         "suffix": "TWO"
@@ -1006,9 +1216,19 @@
         "suffix": "TWO"
       },
       {
+        "code": "3289",
+        "name": "宜特",
+        "suffix": "TWO"
+      },
+      {
         "code": "3305",
         "name": "昇貿",
         "suffix": "TW"
+      },
+      {
+        "code": "3306",
+        "name": "鼎天",
+        "suffix": "TWO"
       },
       {
         "code": "3317",
@@ -1026,6 +1246,16 @@
         "suffix": "TWO"
       },
       {
+        "code": "3338",
+        "name": "泰碩",
+        "suffix": "TW"
+      },
+      {
+        "code": "3354",
+        "name": "律勝",
+        "suffix": "TWO"
+      },
+      {
         "code": "3357",
         "name": "臺慶科",
         "suffix": "TWO"
@@ -1038,6 +1268,11 @@
       {
         "code": "3363",
         "name": "上詮",
+        "suffix": "TWO"
+      },
+      {
+        "code": "3372",
+        "name": "典範",
         "suffix": "TWO"
       },
       {
@@ -1061,6 +1296,11 @@
         "suffix": "TW"
       },
       {
+        "code": "3416",
+        "name": "融程電",
+        "suffix": "TW"
+      },
+      {
         "code": "3430",
         "name": "奇鈦科",
         "suffix": "TWO"
@@ -1071,14 +1311,34 @@
         "suffix": "TW"
       },
       {
+        "code": "3444",
+        "name": "利機",
+        "suffix": "TWO"
+      },
+      {
         "code": "3450",
         "name": "聯鈞",
         "suffix": "TW"
       },
       {
+        "code": "3455",
+        "name": "由田",
+        "suffix": "TWO"
+      },
+      {
+        "code": "3479",
+        "name": "安勤",
+        "suffix": "TWO"
+      },
+      {
         "code": "3481",
         "name": "群創",
         "suffix": "TW"
+      },
+      {
+        "code": "3483",
+        "name": "力致",
+        "suffix": "TWO"
       },
       {
         "code": "3491",
@@ -1101,6 +1361,11 @@
         "suffix": "TWO"
       },
       {
+        "code": "3532",
+        "name": "台勝科",
+        "suffix": "TW"
+      },
+      {
         "code": "3533",
         "name": "嘉澤",
         "suffix": "TW"
@@ -1116,6 +1381,26 @@
         "suffix": "TWO"
       },
       {
+        "code": "3545",
+        "name": "敦泰",
+        "suffix": "TW"
+      },
+      {
+        "code": "3550",
+        "name": "聯穎",
+        "suffix": "TW"
+      },
+      {
+        "code": "3551",
+        "name": "世禾",
+        "suffix": "TWO"
+      },
+      {
+        "code": "3563",
+        "name": "牧德",
+        "suffix": "TW"
+      },
+      {
         "code": "3580",
         "name": "友威科",
         "suffix": "TWO"
@@ -1126,8 +1411,18 @@
         "suffix": "TW"
       },
       {
+        "code": "3587",
+        "name": "閎康",
+        "suffix": "TWO"
+      },
+      {
         "code": "3596",
         "name": "智易",
+        "suffix": "TW"
+      },
+      {
+        "code": "3605",
+        "name": "宏致",
         "suffix": "TW"
       },
       {
@@ -1144,6 +1439,11 @@
         "code": "3625",
         "name": "西勝",
         "suffix": "TWO"
+      },
+      {
+        "code": "3645",
+        "name": "達邁",
+        "suffix": "TW"
       },
       {
         "code": "3653",
@@ -1166,6 +1466,11 @@
         "suffix": "TW"
       },
       {
+        "code": "3673",
+        "name": "TPK-KY",
+        "suffix": "TW"
+      },
+      {
         "code": "3675",
         "name": "德微",
         "suffix": "TWO"
@@ -1179,6 +1484,11 @@
         "code": "3693",
         "name": "營邦",
         "suffix": "TWO"
+      },
+      {
+        "code": "3702",
+        "name": "大聯大",
+        "suffix": "TW"
       },
       {
         "code": "3704",
@@ -1196,6 +1506,11 @@
         "suffix": "TWO"
       },
       {
+        "code": "3710",
+        "name": "連展投控",
+        "suffix": "TWO"
+      },
+      {
         "code": "3711",
         "name": "日月光投控",
         "suffix": "TW"
@@ -1204,6 +1519,11 @@
         "code": "3715",
         "name": "定穎投控",
         "suffix": "TW"
+      },
+      {
+        "code": "3718",
+        "name": "中光電投控",
+        "suffix": "TWO"
       },
       {
         "code": "4105",
@@ -1231,9 +1551,24 @@
         "suffix": "TW"
       },
       {
+        "code": "4541",
+        "name": "晟田",
+        "suffix": "TWO"
+      },
+      {
+        "code": "4555",
+        "name": "氣立",
+        "suffix": "TW"
+      },
+      {
         "code": "4561",
         "name": "健椿",
         "suffix": "TWO"
+      },
+      {
+        "code": "4571",
+        "name": "鈞興-KY",
+        "suffix": "TW"
       },
       {
         "code": "4572",
@@ -1281,6 +1616,11 @@
         "suffix": "TWO"
       },
       {
+        "code": "4755",
+        "name": "三福化",
+        "suffix": "TW"
+      },
+      {
         "code": "4760",
         "name": "勤凱",
         "suffix": "TWO"
@@ -1301,9 +1641,24 @@
         "suffix": "TW"
       },
       {
+        "code": "4768",
+        "name": "晶呈科技",
+        "suffix": "TWO"
+      },
+      {
         "code": "4772",
         "name": "台特化",
         "suffix": "TWO"
+      },
+      {
+        "code": "4903",
+        "name": "聯光通",
+        "suffix": "TWO"
+      },
+      {
+        "code": "4904",
+        "name": "遠傳",
+        "suffix": "TW"
       },
       {
         "code": "4906",
@@ -1313,6 +1668,11 @@
       {
         "code": "4908",
         "name": "前鼎",
+        "suffix": "TWO"
+      },
+      {
+        "code": "4909",
+        "name": "新復興",
         "suffix": "TWO"
       },
       {
@@ -1341,6 +1701,16 @@
         "suffix": "TW"
       },
       {
+        "code": "4939",
+        "name": "亞電",
+        "suffix": "TWO"
+      },
+      {
+        "code": "4953",
+        "name": "緯致",
+        "suffix": "TWO"
+      },
+      {
         "code": "4958",
         "name": "臻鼎-KY",
         "suffix": "TW"
@@ -1354,6 +1724,11 @@
         "code": "4967",
         "name": "十銓",
         "suffix": "TW"
+      },
+      {
+        "code": "4971",
+        "name": "IET-KY",
+        "suffix": "TWO"
       },
       {
         "code": "4973",
@@ -1386,9 +1761,24 @@
         "suffix": "TWO"
       },
       {
+        "code": "5222",
+        "name": "全訊",
+        "suffix": "TW"
+      },
+      {
         "code": "5228",
         "name": "鈺鎧",
         "suffix": "TWO"
+      },
+      {
+        "code": "5234",
+        "name": "達興材料",
+        "suffix": "TW"
+      },
+      {
+        "code": "5243",
+        "name": "乙盛-KY",
+        "suffix": "TW"
       },
       {
         "code": "5269",
@@ -1486,6 +1876,11 @@
         "suffix": "TWO"
       },
       {
+        "code": "5498",
+        "name": "凱崴",
+        "suffix": "TWO"
+      },
+      {
         "code": "5536",
         "name": "聖暉*",
         "suffix": "TWO"
@@ -1496,9 +1891,29 @@
         "suffix": "TW"
       },
       {
+        "code": "5607",
+        "name": "遠雄港",
+        "suffix": "TW"
+      },
+      {
+        "code": "5608",
+        "name": "四維航",
+        "suffix": "TW"
+      },
+      {
+        "code": "5609",
+        "name": "中菲行",
+        "suffix": "TWO"
+      },
+      {
         "code": "5880",
         "name": "合庫金",
         "suffix": "TW"
+      },
+      {
+        "code": "5903",
+        "name": "全家",
+        "suffix": "TWO"
       },
       {
         "code": "6104",
@@ -1551,6 +1966,11 @@
         "suffix": "TWO"
       },
       {
+        "code": "6152",
+        "name": "百一",
+        "suffix": "TW"
+      },
+      {
         "code": "6153",
         "name": "嘉聯益",
         "suffix": "TW"
@@ -1563,6 +1983,11 @@
       {
         "code": "6156",
         "name": "松上",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6163",
+        "name": "華電網",
         "suffix": "TWO"
       },
       {
@@ -1583,6 +2008,11 @@
       {
         "code": "6175",
         "name": "立敦",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6182",
+        "name": "合晶",
         "suffix": "TWO"
       },
       {
@@ -1616,6 +2046,11 @@
         "suffix": "TW"
       },
       {
+        "code": "6197",
+        "name": "佳必琪",
+        "suffix": "TW"
+      },
+      {
         "code": "6202",
         "name": "盛群",
         "suffix": "TW"
@@ -1624,6 +2059,11 @@
         "code": "6204",
         "name": "艾華",
         "suffix": "TWO"
+      },
+      {
+        "code": "6206",
+        "name": "飛捷",
+        "suffix": "TW"
       },
       {
         "code": "6207",
@@ -1656,6 +2096,11 @@
         "suffix": "TW"
       },
       {
+        "code": "6217",
+        "name": "中探針",
+        "suffix": "TWO"
+      },
+      {
         "code": "6223",
         "name": "旺矽",
         "suffix": "TWO"
@@ -1671,9 +2116,24 @@
         "suffix": "TW"
       },
       {
+        "code": "6231",
+        "name": "系微",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6235",
+        "name": "華孚",
+        "suffix": "TW"
+      },
+      {
         "code": "6239",
         "name": "力成",
         "suffix": "TW"
+      },
+      {
+        "code": "6245",
+        "name": "立端",
+        "suffix": "TWO"
       },
       {
         "code": "6257",
@@ -1686,8 +2146,23 @@
         "suffix": "TWO"
       },
       {
+        "code": "6261",
+        "name": "久元",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6263",
+        "name": "普萊德",
+        "suffix": "TWO"
+      },
+      {
         "code": "6269",
         "name": "台郡",
+        "suffix": "TW"
+      },
+      {
+        "code": "6271",
+        "name": "同欣電",
         "suffix": "TW"
       },
       {
@@ -1746,6 +2221,16 @@
         "suffix": "TW"
       },
       {
+        "code": "6416",
+        "name": "瑞祺電通",
+        "suffix": "TW"
+      },
+      {
+        "code": "6426",
+        "name": "統新",
+        "suffix": "TW"
+      },
+      {
         "code": "6432",
         "name": "今展科",
         "suffix": "TWO"
@@ -1756,8 +2241,18 @@
         "suffix": "TWO"
       },
       {
+        "code": "6438",
+        "name": "迅得",
+        "suffix": "TW"
+      },
+      {
         "code": "6442",
         "name": "光聖",
+        "suffix": "TW"
+      },
+      {
+        "code": "6443",
+        "name": "元晶",
         "suffix": "TW"
       },
       {
@@ -1771,8 +2266,18 @@
         "suffix": "TW"
       },
       {
+        "code": "6456",
+        "name": "GIS-KY",
+        "suffix": "TW"
+      },
+      {
         "code": "6485",
         "name": "點序",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6488",
+        "name": "環球晶",
         "suffix": "TWO"
       },
       {
@@ -1791,6 +2296,11 @@
         "suffix": "TW"
       },
       {
+        "code": "6530",
+        "name": "創威",
+        "suffix": "TWO"
+      },
+      {
         "code": "6531",
         "name": "愛普*",
         "suffix": "TW"
@@ -1798,6 +2308,11 @@
       {
         "code": "6533",
         "name": "晶心科",
+        "suffix": "TW"
+      },
+      {
+        "code": "6552",
+        "name": "易華電",
         "suffix": "TW"
       },
       {
@@ -1816,6 +2331,16 @@
         "suffix": "TWO"
       },
       {
+        "code": "6588",
+        "name": "東典光電",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6590",
+        "name": "普鴻",
+        "suffix": "TWO"
+      },
+      {
         "code": "6603",
         "name": "富強鑫",
         "suffix": "TWO"
@@ -1823,6 +2348,11 @@
       {
         "code": "6609",
         "name": "瀧澤科",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6613",
+        "name": "朋億*",
         "suffix": "TWO"
       },
       {
@@ -1849,6 +2379,11 @@
         "code": "6667",
         "name": "信紘科",
         "suffix": "TWO"
+      },
+      {
+        "code": "6668",
+        "name": "中揚光",
+        "suffix": "TW"
       },
       {
         "code": "6669",
@@ -1881,6 +2416,11 @@
         "suffix": "TWO"
       },
       {
+        "code": "6706",
+        "name": "惠特",
+        "suffix": "TW"
+      },
+      {
         "code": "6719",
         "name": "力智",
         "suffix": "TW"
@@ -1894,6 +2434,11 @@
         "code": "6752",
         "name": "叡揚",
         "suffix": "TWO"
+      },
+      {
+        "code": "6753",
+        "name": "龍德造船",
+        "suffix": "TW"
       },
       {
         "code": "6756",
@@ -1936,9 +2481,24 @@
         "suffix": "TWO"
       },
       {
+        "code": "6805",
+        "name": "富世達",
+        "suffix": "TW"
+      },
+      {
         "code": "6821",
         "name": "聯寶",
         "suffix": "TWO"
+      },
+      {
+        "code": "6829",
+        "name": "千附精密",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6830",
+        "name": "汎銓",
+        "suffix": "TW"
       },
       {
         "code": "6831",
@@ -1966,13 +2526,43 @@
         "suffix": "TW"
       },
       {
+        "code": "6865",
+        "name": "偉康科技",
+        "suffix": "TWO"
+      },
+      {
         "code": "6870",
         "name": "騰雲",
         "suffix": "TWO"
       },
       {
+        "code": "6922",
+        "name": "宸曜",
+        "suffix": "TWO"
+      },
+      {
+        "code": "6949",
+        "name": "沛爾*-創",
+        "suffix": "TW"
+      },
+      {
         "code": "7402",
         "name": "邑錡",
+        "suffix": "TWO"
+      },
+      {
+        "code": "7714",
+        "name": "創泓科技",
+        "suffix": "TWO"
+      },
+      {
+        "code": "7717",
+        "name": "萊德光電-KY",
+        "suffix": "TWO"
+      },
+      {
+        "code": "7728",
+        "name": "光焱科技",
         "suffix": "TWO"
       },
       {
@@ -1986,6 +2576,11 @@
         "suffix": "TW"
       },
       {
+        "code": "7765",
+        "name": "中華資安",
+        "suffix": "TW"
+      },
+      {
         "code": "7769",
         "name": "鴻勁",
         "suffix": "TW"
@@ -1993,6 +2588,16 @@
       {
         "code": "7795",
         "name": "長廣",
+        "suffix": "TW"
+      },
+      {
+        "code": "7821",
+        "name": "神數",
+        "suffix": "TW"
+      },
+      {
+        "code": "8011",
+        "name": "台通",
         "suffix": "TW"
       },
       {
@@ -2021,6 +2626,11 @@
         "suffix": "TW"
       },
       {
+        "code": "8034",
+        "name": "榮群",
+        "suffix": "TWO"
+      },
+      {
         "code": "8039",
         "name": "台虹",
         "suffix": "TW"
@@ -2036,13 +2646,28 @@
         "suffix": "TWO"
       },
       {
+        "code": "8045",
+        "name": "達運光電",
+        "suffix": "TW"
+      },
+      {
         "code": "8046",
         "name": "南電",
         "suffix": "TW"
       },
       {
+        "code": "8048",
+        "name": "德勝",
+        "suffix": "TWO"
+      },
+      {
         "code": "8050",
         "name": "廣積",
+        "suffix": "TWO"
+      },
+      {
+        "code": "8064",
+        "name": "東捷",
         "suffix": "TWO"
       },
       {
@@ -2053,6 +2678,11 @@
       {
         "code": "8071",
         "name": "能率網通",
+        "suffix": "TWO"
+      },
+      {
+        "code": "8074",
+        "name": "鉅橡",
         "suffix": "TWO"
       },
       {
@@ -2086,8 +2716,23 @@
         "suffix": "TWO"
       },
       {
+        "code": "8089",
+        "name": "康全電訊",
+        "suffix": "TWO"
+      },
+      {
         "code": "8110",
         "name": "華東",
+        "suffix": "TW"
+      },
+      {
+        "code": "8111",
+        "name": "立碁",
+        "suffix": "TWO"
+      },
+      {
+        "code": "8112",
+        "name": "至上",
         "suffix": "TW"
       },
       {
@@ -2104,6 +2749,11 @@
         "code": "8131",
         "name": "福懋科",
         "suffix": "TW"
+      },
+      {
+        "code": "8147",
+        "name": "正淩",
+        "suffix": "TWO"
       },
       {
         "code": "8150",
@@ -2126,6 +2776,11 @@
         "suffix": "TW"
       },
       {
+        "code": "8227",
+        "name": "巨有科技",
+        "suffix": "TWO"
+      },
+      {
         "code": "8234",
         "name": "新漢",
         "suffix": "TWO"
@@ -2144,6 +2799,11 @@
         "code": "8271",
         "name": "宇瞻",
         "suffix": "TW"
+      },
+      {
+        "code": "8272",
+        "name": "全景軟體",
+        "suffix": "TWO"
       },
       {
         "code": "8277",
@@ -2166,13 +2826,33 @@
         "suffix": "TWO"
       },
       {
+        "code": "8367",
+        "name": "建新國際",
+        "suffix": "TW"
+      },
+      {
+        "code": "8374",
+        "name": "羅昇",
+        "suffix": "TW"
+      },
+      {
         "code": "8422",
         "name": "可寧衛*",
         "suffix": "TW"
       },
       {
+        "code": "8908",
+        "name": "欣雄",
+        "suffix": "TW"
+      },
+      {
         "code": "8996",
         "name": "高力",
+        "suffix": "TW"
+      },
+      {
+        "code": "9908",
+        "name": "大台北",
         "suffix": "TW"
       },
       {
@@ -2186,8 +2866,33 @@
         "suffix": "TW"
       },
       {
+        "code": "9917",
+        "name": "中保科",
+        "suffix": "TW"
+      },
+      {
+        "code": "9918",
+        "name": "欣天然",
+        "suffix": "TW"
+      },
+      {
         "code": "9921",
         "name": "巨大",
+        "suffix": "TW"
+      },
+      {
+        "code": "9925",
+        "name": "新保",
+        "suffix": "TW"
+      },
+      {
+        "code": "9926",
+        "name": "新海",
+        "suffix": "TW"
+      },
+      {
+        "code": "9931",
+        "name": "欣高",
         "suffix": "TW"
       },
       {
@@ -2198,7 +2903,7 @@
     ],
     "delivery": {
       "mode": "bundled-fallback",
-      "generatedAt": "2026-12-30T15:16:07.227Z",
+      "generatedAt": "2026-12-30T16:07:15.988Z",
       "schedule": "replaced by GitHub Actions after-close snapshot after deployment",
       "privacy": "public research catalogue; no private membership, cost basis, alerts, or private research"
     },
@@ -2207,14 +2912,14 @@
         "schemaVersion": 2,
         "id": "quotes",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-12-30T15:16:07.227Z",
+        "fetchedAt": "2026-12-30T16:07:15.988Z",
         "source": "TWSE / TPEx / bundled quote cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 277,
-        "targetCount": 434,
+        "targetCount": 575,
         "marketCoverage": {
           "TW": {
             "id": "TW",
@@ -2223,8 +2928,8 @@
             "expectedAsOf": null,
             "count": 208,
             "freshCount": 0,
-            "targetCount": 292,
-            "missingCount": 84,
+            "targetCount": 382,
+            "missingCount": 174,
             "staleCount": 208
           },
           "TWO": {
@@ -2234,8 +2939,8 @@
             "expectedAsOf": null,
             "count": 69,
             "freshCount": 0,
-            "targetCount": 142,
-            "missingCount": 73,
+            "targetCount": 193,
+            "missingCount": 124,
             "staleCount": 69
           }
         },
@@ -10000,14 +10705,14 @@
         "schemaVersion": 2,
         "id": "klines",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-12-30T15:16:07.227Z",
+        "fetchedAt": "2026-12-30T16:07:15.988Z",
         "source": "TWSE / TPEx / Yahoo bundled daily-bar cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 7,
-        "targetCount": 434,
+        "targetCount": 575,
         "marketCoverage": {
           "TW": {
             "id": "TW",
@@ -10016,8 +10721,8 @@
             "expectedAsOf": null,
             "count": 7,
             "freshCount": 0,
-            "targetCount": 292,
-            "missingCount": 285,
+            "targetCount": 382,
+            "missingCount": 375,
             "staleCount": 7
           },
           "TWO": {
@@ -10027,8 +10732,8 @@
             "expectedAsOf": null,
             "count": 0,
             "freshCount": 0,
-            "targetCount": 142,
-            "missingCount": 142,
+            "targetCount": 193,
+            "missingCount": 193,
             "staleCount": 0
           }
         },
@@ -33530,14 +34235,14 @@
         "schemaVersion": 2,
         "id": "institutional",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-12-30T15:16:07.227Z",
+        "fetchedAt": "2026-12-30T16:07:15.988Z",
         "source": "TWSE T86 / TPEx bundled institutional cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 48,
-        "targetCount": 434,
+        "targetCount": 575,
         "marketCoverage": {
           "TW": {
             "id": "TW",
@@ -33546,8 +34251,8 @@
             "expectedAsOf": null,
             "count": 41,
             "freshCount": 0,
-            "targetCount": 292,
-            "missingCount": 251,
+            "targetCount": 382,
+            "missingCount": 341,
             "staleCount": 41
           },
           "TWO": {
@@ -33557,8 +34262,8 @@
             "expectedAsOf": null,
             "count": 7,
             "freshCount": 0,
-            "targetCount": 142,
-            "missingCount": 135,
+            "targetCount": 193,
+            "missingCount": 186,
             "staleCount": 7
           }
         },
@@ -38852,14 +39557,14 @@
         "schemaVersion": 2,
         "id": "margin",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-12-30T15:16:07.227Z",
+        "fetchedAt": "2026-12-30T16:07:15.988Z",
         "source": "TWSE / TPEx bundled margin cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 48,
-        "targetCount": 434,
+        "targetCount": 575,
         "marketCoverage": {
           "TW": {
             "id": "TW",
@@ -38868,8 +39573,8 @@
             "expectedAsOf": null,
             "count": 41,
             "freshCount": 0,
-            "targetCount": 292,
-            "missingCount": 251,
+            "targetCount": 382,
+            "missingCount": 341,
             "staleCount": 41
           },
           "TWO": {
@@ -38879,8 +39584,8 @@
             "expectedAsOf": null,
             "count": 7,
             "freshCount": 0,
-            "targetCount": 142,
-            "missingCount": 135,
+            "targetCount": 193,
+            "missingCount": 186,
             "staleCount": 7
           }
         },
@@ -39803,14 +40508,14 @@
         "schemaVersion": 2,
         "id": "valuations",
         "asOf": "2026-05-12",
-        "fetchedAt": "2026-12-30T15:16:07.227Z",
+        "fetchedAt": "2026-12-30T16:07:15.988Z",
         "source": "TWSE / TPEx official valuation cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "low",
         "freshCount": 0,
         "count": 48,
-        "targetCount": 392,
+        "targetCount": 533,
         "marketCoverage": {
           "TW": {
             "id": "TW",
@@ -39819,8 +40524,8 @@
             "expectedAsOf": null,
             "count": 40,
             "freshCount": 0,
-            "targetCount": 255,
-            "missingCount": 215,
+            "targetCount": 345,
+            "missingCount": 305,
             "staleCount": 40
           },
           "TWO": {
@@ -39830,8 +40535,8 @@
             "expectedAsOf": null,
             "count": 8,
             "freshCount": 0,
-            "targetCount": 137,
-            "missingCount": 129,
+            "targetCount": 188,
+            "missingCount": 180,
             "staleCount": 8
           }
         },
@@ -40802,14 +41507,14 @@
         "schemaVersion": 2,
         "id": "revenue",
         "asOf": null,
-        "fetchedAt": "2026-12-30T15:16:07.227Z",
+        "fetchedAt": "2026-12-30T16:07:15.988Z",
         "source": "MOPS monthly revenue cache",
         "sourceTier": "bundled mixed provenance",
         "fallbackUsed": true,
         "confidence": "very-low",
         "freshCount": 0,
         "count": 0,
-        "targetCount": 392,
+        "targetCount": 533,
         "marketCoverage": {},
         "records": {}
       }

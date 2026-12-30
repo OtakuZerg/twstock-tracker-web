@@ -9,7 +9,7 @@
   const W = globalScope.TwStockFrameworkView;
   const I = globalScope.TwStockInsight;
   const F = globalScope.TwStockMarketFlow;
-  const { esc, move, change } = R;
+  const { esc, move, change, changes, changeCell, dayCell } = R;
   const fmt = I.fmt;
   const yi = (value, digits = 1) => (Number.isFinite(value) ? move(value, `${I.signed(value / 1e8, digits, "")} 億`) : "-");
   const dateText = (text) => String(text || "").slice(5).replace("-", "/");
@@ -26,7 +26,7 @@
   }
 
   // rows: [日期, 開, 高, 低, 收, 量(張)]；levels: [{ price, label }]
-  function drawPrice(host, rows, { days = 120, levels = [], volume = true } = {}) {
+  function drawPrice(host, rows, { days = 120, levels = [], volume = true, unit = "元" } = {}) {
     const width = Math.max(300, host.clientWidth);
     const height = width < 600 ? 320 : 420;
     const base = volume ? height - 86 : height - 26;
@@ -67,7 +67,7 @@
     const show = (index) => {
       const row = view[index];
       const before = rows[from + index - 1];
-      readout.innerHTML = `<b>${esc(row[0])}</b><span>開 ${esc(I.priceText(row[1]))}</span><span>高 ${esc(I.priceText(row[2]))}</span><span>低 ${esc(I.priceText(row[3]))}</span><span>收 <b>${esc(I.priceText(row[4]))}</b> ${before ? change((row[4] / before[4] - 1) * 100, 2) : ""}</span>${volume ? `<span>量 ${fmt(row[5], 0)} 張</span>` : ""}
+      readout.innerHTML = `<b>${esc(row[0])}</b><span>開 ${esc(I.priceText(row[1]))}</span><span>高 ${esc(I.priceText(row[2]))}</span><span>低 ${esc(I.priceText(row[3]))}</span><span>收 <b>${esc(I.priceText(row[4]))}</b> ${before ? changes(row[4] - before[4], (row[4] / before[4] - 1) * 100, unit) : ""}</span>${volume ? `<span>量 ${fmt(row[5], 0)} 張</span>` : ""}
         ${lines.filter((line) => Number.isFinite(line.points[index])).map((line) => `<span><i class="key" style="background:var(--${line.id})"></i>${line.label} ${esc(I.priceText(line.points[index]))}</span>`).join("")}`;
     };
     show(count - 1);
@@ -123,8 +123,8 @@
     foreign5: roleMetric("foreign", "外資", 0.4), trust5: roleMetric("trust", "投信", 0.12), dealer5: roleMetric("dealer", "自營商", 0.12),
     inst5: { label: "三大法人合計", note: "三大法人近 5 日買賣超金額；顏色深淺是占近一日成交金額的比例。", scale: (group) => group.inst5 / group.value / 0.4, text: (group) => `${I.signed(group.inst5 / 1e8, 0, "")} 億` },
     margin5: { label: "融資近 5 日", note: "融資餘額近 5 日增減（張數變化乘上目前股價估算）。融資增加代表散戶借錢買進變多。", scale: (group) => group.margin5 / group.value / 0.08, text: (group) => `${I.signed(group.margin5 / 1e8, 1, "")} 億` },
-    pct: { label: "今日漲跌", note: "證交所類股指數；沒有指數的產業用成員中位數。", scale: (group) => group.pct / 4, text: (group) => I.signed(group.pct, 1) },
-    pct5: { label: "近 5 日漲跌", note: "證交所類股指數；沒有指數的產業用成員中位數。", scale: (group) => group.pct5 / 14, text: (group) => (Number.isFinite(group.pct5) ? I.signed(group.pct5, 1) : "") }
+    pct: { label: "今日漲跌", note: "證交所類股指數；沒有指數的產業用成員中位數，沒有點數。", scale: (group) => group.pct / 4, text: (group) => I.signed(group.pct, 1), points: (group) => group.change },
+    pct5: { label: "近 5 日漲跌", note: "證交所類股指數；沒有指數的產業用成員中位數，沒有點數。", scale: (group) => group.pct5 / 14, text: (group) => (Number.isFinite(group.pct5) ? I.signed(group.pct5, 1) : ""), points: (group) => group.change5 }
   };
 
   function drawMap(host, groups, metric) {
@@ -135,17 +135,20 @@
       const strength = Math.min(1, Math.abs(info.scale(item) || 0));
       const tone = info.scale(item) >= 0 ? "--up" : "--down";
       const room = w > 74 && h > 46;
-      return `<a${room ? ' class="room"' : ""} href="#group-industry-${encodeURIComponent(item.name)}" title="${esc(`${item.name}　${info.text(item)}　${item.state}`)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:color-mix(in srgb,var(${tone}) ${Math.round(6 + strength * 40)}%,var(--bg))">
-        ${room ? `<strong>${esc(item.name)}</strong><span class="${w > 190 && h > 100 ? "big" : ""}">${esc(info.text(item))}</span>` : w > 34 && h > 24 ? `<span style="font-size:13px">${esc(item.name.slice(0, 2))}</span>` : ""}</a>`;
+      const points = Number.isFinite(info.points?.(item)) ? I.signed(info.points(item), 2, " 點") : "";
+      return `<a${room ? ' class="room"' : ""} href="#group-industry-${encodeURIComponent(item.name)}" title="${esc([item.name, info.text(item), points, item.state].filter(Boolean).join("　"))}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:color-mix(in srgb,var(${tone}) ${Math.round(6 + strength * 40)}%,var(--bg))">
+        ${room ? `<strong>${esc(item.name)}</strong><span class="${w > 190 && h > 100 ? "big" : ""}">${esc(info.text(item))}</span>${points && w > 84 && h > 76 ? `<br><small>${esc(points)}</small>` : ""}` : w > 34 && h > 24 ? `<span style="font-size:13px">${esc(item.name.slice(0, 2))}</span>` : ""}</a>`;
     }).join("");
   }
 
   const GROUP_COLUMNS = [["name", "產業"], ["pct", "今日"], ["pct5", "近 5 日"], ["foreign1", "外資今日"], ["foreign5", "外資 5 日"], ["trust1", "投信今日"], ["trust5", "投信 5 日"], ["dealer5", "自營商 5 日"], ["inst5", "合計 5 日"], ["margin5", "融資 5 日"], ["state", "近 5 日狀況"]];
 
-  function groupTable(groups, sort, base) {
+  // label：第一欄的標題；group.path：網址裡的名稱和顯示的不同時用
+  function groupTable(groups, sort, base, label = "產業") {
+    const columns = [["name", label], ...GROUP_COLUMNS.slice(1)];
     const rows = groups.slice().sort((a, b) => (typeof a[sort] === "string" ? a[sort].localeCompare(b[sort], "zh-Hant") : (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity)));
-    return `<div class="scroll"><table><thead><tr>${GROUP_COLUMNS.map(([key, label]) => `<th${key === sort ? ' aria-sort="descending"' : ""}${key === "state" ? ' class="text"' : ""}><button type="button" data-sort="${key}">${label}${key === sort ? " ↓" : ""}</button></th>`).join("")}</tr></thead>
-      <tbody>${rows.map((group) => `<tr><th><a href="#group-${base}-${encodeURIComponent(group.name)}">${esc(group.name)}</a><small>${group.count} 檔</small></th><td>${change(group.pct, 1)}</td><td>${change(group.pct5, 1)}</td>
+    return `<div class="scroll"><table><thead><tr>${columns.map(([key, label]) => `<th${key === sort ? ' aria-sort="descending"' : ""}${key === "state" ? ' class="text"' : ""}><button type="button" data-sort="${key}">${label}${key === sort ? " ↓" : ""}</button></th>`).join("")}</tr></thead>
+      <tbody>${rows.map((group) => `<tr><th><a href="#group-${base}-${encodeURIComponent(group.path || group.name)}">${esc(group.name)}</a><small>${group.count} 檔</small></th><td>${changeCell(group.change, group.pct, "點")}</td><td>${changeCell(group.change5, group.pct5, "點")}</td>
         <td>${yi(group.foreign1)}</td><td>${yi(group.foreign5)}</td><td>${yi(group.trust1)}</td><td>${yi(group.trust5)}</td><td>${yi(group.dealer5)}</td><td>${yi(group.inst5)}</td><td>${yi(group.margin5)}</td><td class="text">${esc(group.state)}</td></tr>`).join("")}</tbody></table></div>`;
   }
 
@@ -176,7 +179,7 @@
   // 盤中指數放在收盤數字上面，並寫明時間；收盤後換回官方收盤
   function liveStats(live) {
     const list = [live?.taiex, live?.otc].filter(Boolean);
-    return list.length ? `<dl class="stats">${list.map((item) => `<div><dt>${esc(item.label.replace("台灣", ""))}（盤中）</dt><dd>${fmt(item.value, 2)}<small>${change(item.pct, 2)}　${esc(item.sourceTime.slice(0, 5))}</small></dd></div>`).join("")}</dl><p class="note">以下的漲跌家數、法人、融資和產業資金是 ${esc(dateText(live.date))} 收盤後的官方資料，盤中不會變。</p>` : "";
+    return list.length ? `<dl class="stats">${list.map((item) => `<div><dt>${esc(item.label.replace("台灣", ""))}（盤中）</dt><dd>${fmt(item.value, 2)}<small>${changes(item.change, item.pct, "點")}　${esc(item.sourceTime.slice(0, 5))}</small></dd></div>`).join("")}</dl><p class="note">以下的漲跌家數、法人、融資和產業資金是 ${esc(dateText(live.date))} 收盤後的官方資料，盤中不會變。</p>` : "";
   }
 
   /* ---------- Strength today 今天族群強弱 ---------- */
@@ -192,13 +195,14 @@
     // 全部都跌的日子，最前面的只是跌得少，不能說成強勢上漲
     const lead = strong[0].pct <= 0 ? "多數族群都在跌，跌得比較少的是" : "比較強的是";
     const tail = weak[0].pct >= 0 ? "漲得比較少的是" : "比較弱的是";
-    const row = (group) => `<tr><th><a href="#group-${group.kind}-${encodeURIComponent(group.name)}">${esc(short(group.name))}</a></th><td>${change(group.pct, 1)}</td><td>${group.up}／${group.count}</td><td class="text"><a href="#stock-${esc(group.best.code)}">${esc(group.best.name)}</a> ${change(group.best.pct, 1)}</td><td class="text"><a href="#stock-${esc(group.worst.code)}">${esc(group.worst.name)}</a> ${change(group.worst.pct, 1)}</td></tr>`;
+    const end = (stock) => `<td class="text"><a href="#stock-${esc(stock.code)}">${esc(stock.name)}</a> ${changeCell(stock.change, stock.pct)}</td>`;
+    const row = (group) => `<tr><th><a href="#group-${group.kind}-${encodeURIComponent(group.name)}">${esc(short(group.name))}</a></th><td>${change(group.pct, 1)}</td><td>${group.up}／${group.count}</td>${end(group.best)}${end(group.worst)}</tr>`;
     const table = (title, list) => `<div><h3>${title}</h3><div class="scroll fit"><table><thead><tr><th>族群</th><th>漲跌</th><th>上漲<wbr>檔數</th><th class="text">最強</th><th class="text">最弱</th></tr></thead><tbody>${list.map(row).join("")}</tbody></table></div></div>`;
     return `<section id="strength"><h2>${s.live ? "今天" : "最近一個交易日"}的族群強弱</h2>
         <p>${esc(when)}：${lead}${say(strong)}，${tail}${say(weak)}。${s.count} 檔裡有 ${s.up} 檔上漲，漲跌中位數 ${change(s.all, 1)}。</p>
         <div class="two" style="margin-top:14px">${table("最強的五個產業", s.industries.slice(0, 5))}${table("最弱的五個產業", s.industries.slice(-5).reverse())}</div>
         ${s.themes.length ? `<div style="margin-top:20px">${table("題材，由強到弱", s.themes)}</div>` : ""}
-        <p class="note" style="margin-top:8px">漲跌是族群裡股票漲跌幅的中位數，只看成交金額最大的 ${s.count} 檔，少於三檔的族群不列。${s.live ? `每三分鐘更新一次。${s.late ? "證交所的即時報價這次沒回應，先用 Yahoo 的報價，約晚 20 分鐘。" : ""}` : "開盤後會換成當天的即時數字。"}</p></section>`;
+        <p class="note" style="margin-top:8px">族群漲跌是裡面股票漲跌幅的中位數，沒有對應的點數，只看成交金額最大的 ${s.count} 檔，少於三檔的族群不列。${s.live ? `每三分鐘更新一次。${s.late ? "證交所的即時報價這次沒回應，先用 Yahoo 的報價，約晚 20 分鐘。" : ""}` : "開盤後會換成當天的即時數字。"}</p></section>`;
   }
 
   // 每日表還沒讀齊時寫出實際天數，不把兩三天的合計說成五天
@@ -253,12 +257,15 @@
     const title = night ? `${esc(dateText(night.date))} ${esc(night.time)}${open ? "，交易中" : "，夜盤收盤"}` : `${esc(dateText(last.date))} 清晨 05:00 收盤`;
     return `<section id="night"><h2>台指期夜盤</h2>
         <dl class="stats">
-          <div><dt>${title}</dt><dd>${fmt(row.last, 0)}<small>${change(row.pct, 2)}　${esc(I.signed(row.change, 0, ""))} 點</small></dd></div>
+          <div><dt>${title}</dt><dd>${fmt(row.last, 0)}<small>${changes(row.change, row.pct, "點")}</small></dd></div>
           <div><dt>夜盤最高／最低</dt><dd>${fmt(row.high, 0)}／${fmt(row.low, 0)}</dd></div>
           <div><dt>成交量</dt><dd>${fmt(row.volume, 0)} 口</dd></div>
         </dl>
         <p class="note" style="margin-top:8px">近月大台，漲跌是和前一個日盤的結算價比。夜盤從 15:00 到隔天 05:00。${night ? "" : `這是上一個夜盤，不是正在交易的價格${world.phone ? "；手機瀏覽器讀不到期交所的即時夜盤，要看即時請用電腦外掛" : "，期交所這次沒有回應"}。`}</p></section>`;
   }
+
+  // 上次存檔沒有漲跌的那幾檔，由同一筆收盤價與漲跌幅還原前一日收盤再相減
+  const usMove = (row) => row.change ?? (Number.isFinite(row.price) && Number.isFinite(row.pct) ? row.price - row.price / (1 + row.pct / 100) : null);
 
   function usSection(world, stocks) {
     const list = F.US.map(([symbol, name, relation]) => ({ symbol, name, relation, ...world.us[symbol] })).filter((row) => Number.isFinite(row.pct));
@@ -271,9 +278,9 @@
     const state = world.usSession.isOpen && date === world.usSession.dateKey ? "盤中" : "收盤";
     return `<section id="us"><h2>美股重要權值股</h2>
         <p>美國時間 ${esc(dateText(date))} ${state}：${names.length} 檔裡有 ${names.filter((row) => row.pct > 0).length} 檔上漲。</p>
-        <dl class="stats">${indices.map((row) => `<div><dt>${esc(row.name)}</dt><dd>${fmt(row.price, 0)}<small>${change(row.pct, 2)}</small>${old(row)}</dd></div>`).join("")}</dl>
+        <dl class="stats">${indices.map((row) => `<div><dt>${esc(row.name)}</dt><dd>${fmt(row.price, 0)}<small>${changes(usMove(row), row.pct, "點")}</small>${old(row)}</dd></div>`).join("")}</dl>
         ${gaps.length ? `<p style="margin-top:14px">${gaps.map((item) => `${item.name} ADR 換算台股約 ${esc(I.priceText(item.gap.value))} 元，比 <a href="#stock-${item.code}">${item.code}</a> 收盤 ${esc(I.priceText(item.close))} 元${item.gap.pct >= 0 ? "高" : "低"} ${fmt(Math.abs(item.gap.pct), 1)}%。`).join("<br>")}</p>` : ""}
-        <div class="scroll fit" style="margin-top:14px"><table><thead><tr><th>股票</th><th>漲跌</th><th>價格（美元）</th><th class="text">和台股的關係</th></tr></thead><tbody>${names.map((row) => `<tr><th>${esc(row.name)}<small>${esc(row.symbol)}</small></th><td>${change(row.pct, 1)}${old(row)}</td><td>${fmt(row.price, 2)}</td><td class="text">${esc(row.relation)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="scroll fit" style="margin-top:14px"><table><thead><tr><th>股票</th><th>漲跌</th><th>價格（美元）</th><th class="text">和台股的關係</th></tr></thead><tbody>${names.map((row) => `<tr><th>${esc(row.name)}<small>${esc(row.symbol)}</small></th><td>${changeCell(usMove(row), row.pct, "美元")}${old(row)}</td><td>${fmt(row.price, 2)}</td><td class="text">${esc(row.relation)}</td></tr>`).join("")}</tbody></table></div>
         <p class="note" style="margin-top:8px">資料來自 ${esc(world.usSource || "上次存檔")}，不含盤前盤後。ADR 長期比台股貴一段，看差距有沒有變大比看有沒有溢價有用。美股前一晚的漲跌多半反映在台股開盤的跳空，不代表開盤後會繼續同方向。${list.length < F.US.length ? `還沒讀到 ${F.US.length - list.length} 檔：${esc(F.US.filter(([symbol]) => !list.some((row) => row.symbol === symbol)).map((item) => item[1]).join("、"))}。FinMind 每小時有次數上限，約一小時後接著補。` : ""}</p></section>`;
   }
 
@@ -295,7 +302,7 @@
     const night = world.night || world.lastNight;
     const sox = world.us["^SOX"];
     const adr = world.us.TSM;
-    const line = [night ? `${world.night ? "台指期夜盤" : "上一個夜盤"} ${change(night.pct, 2)}` : "", sox ? `費半 ${change(sox.pct, 2)}` : "", adr ? `台積電 ADR ${change(adr.pct, 2)}` : ""].filter(Boolean).join("，");
+    const line = [night ? `${world.night ? "台指期夜盤" : "上一個夜盤"} ${changes(night.change, night.pct, "點")}` : "", sox ? `費半 ${changes(usMove(sox), sox.pct, "點")}` : "", adr ? `台積電 ADR ${changes(usMove(adr), adr.pct, "美元")}` : ""].filter(Boolean).join("，");
     return `<section class="lead"><h1>籌碼與夜盤</h1><p>${flowsOf(data).sentence}${line ? `${line}。` : ""}</p>${status(data)}</section>
       ${chipsSection(data)}${positionSection(data.futures, world.options)}${nightSection(world)}${usSection(world, stocks)}`;
   }
@@ -324,7 +331,7 @@
         <p>${esc(t.reading || "")}${flow.sentence}${data.flowless ? "" : `上市股票的法人${span(data)}合計${total5 > 0 ? "買超" : "賣超"} ${fmt(Math.abs(total5) / 1e8, 0)} 億${ranked.length > 5 ? `，錢主要進到${esc(names(ranked.slice(0, 3)))}，離開${esc(names(ranked.slice(-3).reverse()))}` : ""}。${roleLine(data)}`}</p>${attentionLine(data)}</section>
       ${liveStats({ ...data.live, date: data.date })}
       <dl class="stats">
-        <div><dt>加權指數</dt><dd>${fmt(t.close, 0)}<small>${change(t.changePct, 2)}　${esc(data.date)}</small></dd></div>
+        <div><dt>加權指數</dt><dd>${fmt(t.close, 2)}<small>${changes(t.change, t.changePct, "點")}</small><small>${esc(dateText(data.date))} 收盤</small></dd></div>
         <div><dt>上漲／下跌家數</dt><dd><span class="up">${data.up}</span>／<span class="down">${data.down}</span><small>上市加上櫃，不含 ETF</small></dd></div>
         ${flow.rows.map(([name, total, , , five]) => `<div><dt>${name === "合計" ? "三大法人合計" : name}（${flow.both ? "上市加上櫃" : "上市"}）</dt><dd>${yi(total)}<small>${span(data)}${flow.bothWeek ? "" : "（上市）"} ${yi(five, 0)}</small></dd></div>`).join("")}
         <div><dt>融資餘額（上市）</dt><dd>${fmt(flow.today.margin?.balance / 1e8, 0)} 億<small>${data.marginDate ? `比前一天 ${yi(flow.today.margin?.change, 1)}` : "前一個交易日"}</small></dd></div>
@@ -365,7 +372,7 @@
     const shown = ui.more ? list : list.slice(0, 8);
     const loading = data.levelsReady < data.watchedCount ? `均線資料備好 ${data.levelsReady}／${data.watchedCount} 檔。` : "";
     return `<section><div class="bar"><h2>${list.length ? `今天先看這 ${list.length} 檔` : "今天沒有特別要看的"}</h2></div>
-      ${list.length ? `<ul class="watchlist">${shown.map(({ row, reasons }) => `<li><a href="#stock-${esc(row.code)}"><b>${esc(row.name)}</b><small>${esc(row.code)}</small></a><span class="now">${esc(I.priceText(row.close))} ${change(row.pct, 1)}</span><span><b>${esc(reasons[0].text)}</b>${reasons.length > 1 ? `<br><span class="muted">${esc(reasons.slice(1).map((item) => item.text).join("；"))}</span>` : ""}</span></li>`).join("")}</ul>` : "<p>沒有碰到你設的價格，也沒有新公告、跌破或站回均線、單日漲跌 5% 以上，或接近推估追繳價。</p>"}
+      ${list.length ? `<ul class="watchlist">${shown.map(({ row, reasons }) => `<li><a href="#stock-${esc(row.code)}"><b>${esc(row.name)}</b><small>${esc(row.code)}</small></a><span class="now">${esc(I.priceText(row.close))} ${changes(row.change, row.pct, "元", 1)}</span><span><b>${esc(reasons[0].text)}</b>${reasons.length > 1 ? `<br><span class="muted">${esc(reasons.slice(1).map((item) => item.text).join("；"))}</span>` : ""}</span></li>`).join("")}</ul>` : "<p>沒有碰到你設的價格，也沒有新公告、跌破或站回均線、單日漲跌 5% 以上，或接近推估追繳價。</p>"}
       ${list.length > shown.length ? `<p><button type="button" class="plain" data-more>再看其他 ${list.length - shown.length} 檔</button></p>` : ""}
       <p class="note">範圍是目前持股和有交易計畫的 ${data.watchedCount} 檔，先列你自己設的價格，再列追繳風險、公告、均線、漲跌和籌碼。${loading}這是提醒你去看，不是買賣建議。</p></section>`;
   }
@@ -385,30 +392,34 @@
   // 還沒有完整分類的，先寫已公布的數字，再寫還缺什麼
   const gradeNote = (grade) => (!grade ? "正在讀取官方財報" : /^(basic|etf)$/.test(grade.id) ? `${esc(grade.text)}${grade.next ? `<br><span class="muted">${esc(grade.next)}</span>` : ""}` : esc(grade.next || grade.text || ""));
 
-  // named：名單自己帶的項目（代號 → 文字），排在股票名稱後面
+  // named：名單自己帶的項目與順序（見 tag_view.js 的 named），排在股票名稱後面
   function stockTable(rows, verdicts, sort, plans, named) {
     const columns = plans ? [...STOCK_COLUMNS.slice(0, 3), ["plan", "我的價格"], ...STOCK_COLUMNS.slice(3)] : named ? [STOCK_COLUMNS[0], ["item", named.column], ...STOCK_COLUMNS.slice(1)] : STOCK_COLUMNS;
-    const items = new Map(named?.items);
-    const list = rows.slice().sort((a, b) => (sort === "verdict" ? (verdicts[a.code]?.grade?.label || "Z").localeCompare(verdicts[b.code]?.grade?.label || "Z") : sort === "name" ? a.code.localeCompare(b.code) : (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity)));
-    return `<div class="scroll"><table><thead><tr>${columns.map(([key, label]) => `<th${key === sort ? ' aria-sort="descending"' : ""}${/verdict|next|item/.test(key) ? ' class="text"' : ""}>${/next|plan|item/.test(key) ? label : `<button type="button" data-sort="${key}">${label}${key === sort ? " ↓" : ""}</button>`}</th>`).join("")}</tr></thead><tbody>
-      ${list.map((row) => `<tr><th>${link(row)}</th>${named ? `<td class="text item">${esc(items.get(row.code))}</td>` : ""}<td>${esc(I.priceText(row.close))}</td><td>${change(row.pct, 1)}</td>${plans ? `<td>${planText(row, plans[row.code])}</td>` : ""}<td>${change(row.pct5, 1)}</td><td>${yi(row.foreign5)}</td><td>${yi(row.trust5)}</td><td>${yi(row.dealer5)}</td><td>${yi(row.margin5)}</td><td class="text">${W.grade(verdicts[row.code]?.grade)}</td><td class="text wrap">${gradeNote(verdicts[row.code]?.grade)}</td></tr>`).join("")}</tbody></table></div>`;
+    const order = (row) => named?.items.get(row.code)?.order ?? Infinity;
+    const list = rows.slice().sort((a, b) => (sort === "item" && named ? order(a) - order(b) : sort === "verdict" ? (verdicts[a.code]?.grade?.label || "Z").localeCompare(verdicts[b.code]?.grade?.label || "Z") : sort === "name" ? a.code.localeCompare(b.code) : (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity)));
+    return `<div class="scroll"><table><thead><tr>${columns.map(([key, label]) => `<th${key === sort ? ` aria-sort="${key === "item" ? "ascending" : "descending"}"` : ""}${/verdict|next|item/.test(key) ? ' class="text"' : ""}>${/next|plan/.test(key) ? label : `<button type="button" data-sort="${key}">${label}${key === sort && key !== "item" ? " ↓" : ""}</button>`}</th>`).join("")}</tr></thead><tbody>
+      ${list.map((row) => `<tr><th>${link(row)}</th>${named ? `<td class="text item">${named.items.get(row.code)?.html || ""}</td>` : ""}<td>${esc(I.priceText(row.close))}</td><td>${dayCell(row)}</td>${plans ? `<td>${planText(row, plans[row.code])}</td>` : ""}<td>${changeCell(row.change5, row.pct5)}</td><td>${yi(row.foreign5)}</td><td>${yi(row.trust5)}</td><td>${yi(row.dealer5)}</td><td>${yi(row.margin5)}</td><td class="text">${W.grade(verdicts[row.code]?.grade)}</td><td class="text wrap">${gradeNote(verdicts[row.code]?.grade)}</td></tr>`).join("")}</tbody></table></div>${list.some((row) => row.change === null && !row.live) ? '<p class="note">「不比價」是除權息當天，或前一天沒有成交，交易所不公布當天漲跌。</p>' : ""}`;
   }
 
+  // current.list：整理好的名單（標籤），current.group：其中一個環節。標籤頁先看環節比較和股票，選別的族群放在最下面
   function groups(data, current, rows, ui) {
     const tab = (kind, name, label = name) => `<a href="#group-${kind}-${encodeURIComponent(name)}"${current.kind === kind && current.name === name ? ' aria-current="page"' : ""}>${esc(label)}</a>`;
     const g = current.summary;
     const short = rows.length > 60 && !ui.all;
-    const lists = globalScope.TwStockGroups?.LISTS || [];
-    return `<section class="lead"><h1>${esc(current.title)}</h1>${status(data)}<p>${span(data)}${esc(g.state)}。今日 ${g.up} 檔上漲、${g.down} 檔下跌；${span(data)}外資 ${yi(g.foreign5)}、投信 ${yi(g.trust5)}、自營商 ${yi(g.dealer5)}，合計 ${yi(g.inst5)}；融資近 5 日 ${yi(g.margin5)}。${current.kind === "theme" ? `<a href="#chain-${esc(data.themes.find((item) => item.name === current.name)?.id)}">看上中下游</a>` : ""}</p></section>
-      ${current.kind === "mine" ? attention(data, ui) : ""}
-      <section style="display:grid;gap:12px">
+    const tags = globalScope.TwStockTagView;
+    const list = current.list;
+    const picker = `<section style="display:grid;gap:12px">
         <div><h3>我的清單</h3>${data.mine.length ? `<div class="seg">${data.mine.map((item) => tab("mine", item.name)).join("")}</div>` : `<p class="muted">這台裝置還沒有持股或清單。${globalScope.TwStockWebEnv ? '到<a href="#device">設定</a>帶入電腦上的資料，或在下面貼上自選股。' : "在下面貼上自選股就會出現。"}</p>`}</div>
+        ${tags ? tags.entry(list?.name) : ""}
         ${data.themes.length ? `<div><h3>題材（櫃買中心產業價值鏈）</h3><div class="seg">${data.themes.map((item) => tab("theme", item.name)).join("")}</div></div>` : ""}
         ${data.screens?.length ? `<div><h3>全市場篩選（財報到最新一季）</h3><div class="seg">${data.screens.map((item) => tab("screen", item.name, `${item.name}（${item.codes.length}）`)).join("")}</div></div>` : ""}
-        ${lists.length ? `<div><h3>整理好的名單</h3><div class="seg">${lists.map((item) => tab("list", item.name, `${item.name}（${item.items.length}）`)).join("")}</div></div>` : ""}
         <label><b>其他產業</b> <select id="industryPick" style="height:44px;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px"><option value="">選一個產業</option>${data.industries.map((item) => `<option${current.kind === "industry" && current.name === item.name ? " selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>
-      </section>
-      <section><div class="bar"><h2>${rows.length} 檔${short ? "，先列成交金額最大的 60 檔" : ""}</h2>${short ? `<button type="button" data-all>顯示全部</button>` : ""}</div>${stockTable(short ? rows.slice().sort((a, b) => b.value - a.value).slice(0, 60) : rows, data.verdicts, ui.sort, current.kind === "mine" ? data.plans : null, current.list)}${current.list ? `<p class="note">名單出處：${esc(current.list.source)}，代號在 ${esc(current.list.checked)} 核對過。${esc(current.list.note)}</p>` : ""}${current.missing?.length ? `<p class="note">這 ${current.missing.length} 檔還沒有當日行情（上櫃資料未到、興櫃或停牌）：${current.missing.map((code) => `<a href="#stock-${esc(code)}">${esc(code)}</a>`).join("、")}</p>` : ""}</section>${data.editable ? importForm(data, current) : ""}`;
+      </section>`;
+    const missing = current.missing?.length ? `<p class="note">這 ${current.missing.length} 檔還沒有當日行情（上櫃資料未到、興櫃或停牌）：${current.missing.map((code) => `<a href="#stock-${esc(code)}">${esc([globalScope.TwStockTags?.NAMES[code], code].filter(Boolean).join(" "))}</a>`).join("、")}</p>` : "";
+    const table = `<section><div class="bar"><h2>${rows.length} 檔${short ? "，先列成交金額最大的 60 檔" : ""}</h2>${short ? `<button type="button" data-all>顯示全部</button>` : ""}</div>${stockTable(short ? rows.slice().sort((a, b) => b.value - a.value).slice(0, 60) : rows, data.verdicts, ui.sort, current.kind === "mine" ? data.plans : null, list ? tags.named(list, current.group) : null)}${missing}${list ? tags.sources(list) : ""}</section>`;
+    return `<section class="lead"><h1>${esc(current.title)}</h1>${status(data)}<p>${span(data)}${esc(g.state)}。今日 ${g.up} 檔上漲、${g.down} 檔下跌；${span(data)}外資 ${yi(g.foreign5)}、投信 ${yi(g.trust5)}、自營商 ${yi(g.dealer5)}，合計 ${yi(g.inst5)}；融資近 5 日 ${yi(g.margin5)}。${current.kind === "theme" ? `<a href="#chain-${esc(data.themes.find((item) => item.name === current.name)?.id)}">看上中下游</a>` : ""}${list ? '<a href="#tags">看其他標籤</a>' : ""}</p></section>
+      ${current.kind === "mine" ? attention(data, ui) : ""}
+      ${list ? `${current.compare || ""}${table}${picker}` : `${picker}${table}`}${data.editable ? importForm(data, current) : ""}`;
   }
 
   const importForm = (data, current) => `<section class="two">
@@ -438,5 +449,5 @@
 
   const compare = (a, b) => `<section class="lead"><h1>${esc(a.name)} 和 ${esc(b.name)}</h1><p><a href="#stock-${esc(a.code)}">看${esc(a.name)}</a>　<a href="#stock-${esc(b.code)}">看${esc(b.name)}</a></p></section>${R.renderComparison(a, b)}`;
 
-  globalScope.TwStockAppViews = { freshLine, dataStatus, market, world, groups, stock, tools, compare, drawPrice, drawBars, drawLine, drawMap, METRICS };
+  globalScope.TwStockAppViews = { freshLine, dataStatus, market, world, groups, groupTable, stock, tools, compare, drawPrice, drawBars, drawLine, drawMap, METRICS };
 })(typeof globalThis !== "undefined" ? globalThis : self);

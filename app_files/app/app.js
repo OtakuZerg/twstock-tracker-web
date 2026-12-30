@@ -44,6 +44,8 @@
   }
   const W = globalThis.TwStockFrameworkView;
   const P = globalThis.TwStockTradePlan;
+  const Tags = globalThis.TwStockTags;
+  const TagView = globalThis.TwStockTagView;
   const ui = { days: 120, metric: "foreign5", sort: "", open: new Set() };
   let data = null;
   let stocks = new Map();
@@ -61,7 +63,7 @@
     mark("#market");
     main.innerHTML = V.market(data, { ...ui, sort: sortOf("foreign5") });
     draw.run = () => {
-      V.drawPrice(document.querySelector("#indexChart"), data.index, { days: ui.days, volume: false });
+      V.drawPrice(document.querySelector("#indexChart"), data.index, { days: ui.days, volume: false, unit: "點" });
       V.drawMap(document.querySelector("#industryMap"), data.industries, ui.metric);
     };
   }
@@ -84,16 +86,29 @@
     mark("#groups");
     const mine = data.mine.find((item) => item.name === name);
     const theme = data.themes.find((item) => item.name === name);
-    const list = kind === "list" ? globalThis.TwStockGroups.LISTS.find((item) => item.name === name) : null;
-    const listed = list?.items.map(([code]) => code);
+    // 標籤的網址是「名單」或「名單/環節」
+    const [listName, part = ""] = kind === "list" ? name.split("/") : [];
+    const list = kind === "list" ? Tags.find(listName) : null;
+    const group = list?.groups.some((item) => item.name === part) ? part : "";
+    if (kind === "list" && !list) return showTags();
+    const listed = list && Tags.codesOf(list, group);
     const rows = kind === "industry" ? Array.from(stocks.values()).filter((row) => row.industry === name) : (listed || (kind === "mine" ? mine : kind === "screen" ? data.screens?.find((item) => item.name === name) : theme)?.codes || []).map((code) => stocks.get(code)).filter(Boolean);
     const missing = (listed || (kind === "mine" && mine?.codes) || []).filter((code) => !stocks.has(code));
     const summary = kind === "industry" ? data.industries.find((item) => item.name === name) : F.summarize(name, rows);
     if (!summary) return showMarket();
-    main.innerHTML = V.groups(data, { kind, name, title: name, summary, missing, list, removable: mine?.removable }, rows, { ...ui, sort: sortOf(kind === "mine" ? "name" : "foreign5") });
+    const sort = sortOf(kind === "mine" ? "name" : list ? "item" : "foreign5"); // 標籤頁先照環節的順序排
+    const title = list ? [list.name, group].filter(Boolean).join("：") : name;
+    main.innerHTML = V.groups(data, { kind, name, title, summary, missing, list, group, compare: list ? TagView.compare(list, group, stocks, sort) : "", removable: mine?.removable }, rows, { ...ui, sort });
     draw.run = () => {};
     source.watch?.(rows.slice().sort((a, b) => b.value - a.value).map((row) => row.code));
     return undefined;
+  }
+
+  // 全部標籤放在一起比較，見 tag_view.js
+  function showTags() {
+    mark("#groups");
+    draw.run = () => {};
+    main.innerHTML = TagView.overview(data, stocks, sortOf("foreign5"));
   }
 
   /* ---------- Data status 資料更新狀態 ---------- */
@@ -194,10 +209,11 @@
     screen = kind;
     // 第一次打開、資料還沒到就按選單：先說正在讀，資料到了會再畫一次
     source.watchWorld?.(kind === "world");
-    if (!data && /^(market|world|picks|groups?|stock|compare)$/.test(kind)) { mark(/^(market|world|picks)$/.test(kind) ? `#${kind}` : "#groups"); main.innerHTML = '<p role="status">第一次打開要先抓全市場資料，約需十幾秒。</p>'; draw.run = () => {}; return; }
+    if (!data && /^(market|world|picks|groups?|tags|stock|compare)$/.test(kind)) { mark(/^(market|world|picks)$/.test(kind) ? `#${kind}` : "#groups"); main.innerHTML = '<p role="status">第一次打開要先抓全市場資料，約需十幾秒。</p>'; draw.run = () => {}; return; }
     if (kind === "stock") showStock(second);
     else if (kind === "compare" && source.compare) showCompare(second, rest[0]);
     else if (kind === "group") showGroup(second, rest.join("-"));
+    else if (kind === "tags") showTags();
     else if (kind === "groups") (data.mine[0] ? showGroup("mine", data.mine[0].name) : showGroup("industry", data.industries[0].name));
     else if (kind === "chains" || kind === "chain") showChain(second, rest.join("-"));
     else if (kind === "method") { mark("#method"); main.innerHTML = globalThis.TwStockMethodView.page(); globalThis.TwStockMethodView.bind(main); draw.run = () => {}; }
@@ -214,19 +230,21 @@
   function suggest() {
     const text = input.value.trim();
     const hits = text ? Array.from(stocks.values()).filter((row) => row.code.startsWith(text) || row.name.includes(text)).sort((a, b) => b.value - a.value).slice(0, 8) : [];
-    list.hidden = !hits.length;
-    list.replaceChildren(...hits.map((row) => {
+    // 股票在前，後面接對到的標籤與官方產業
+    const found = [...hits.map((row) => ({ hash: `#stock-${row.code}`, name: row.name, note: row.code })), ...TagView.suggest(text, data?.industries || [])];
+    list.hidden = !found.length;
+    list.replaceChildren(...found.map((hit) => {
       const item = document.createElement("li");
       const link = item.appendChild(document.createElement("a"));
-      link.href = `#stock-${row.code}`;
-      link.append(row.name, Object.assign(document.createElement("span"), { textContent: row.code, className: "muted" }));
+      link.href = hit.hash;
+      link.append(hit.name, Object.assign(document.createElement("span"), { textContent: hit.note, className: "muted" }));
       return item;
     }));
-    return hits;
+    return found;
   }
 
   input.addEventListener("input", suggest);
-  document.querySelector(".find").addEventListener("submit", (event) => { event.preventDefault(); const hit = suggest()[0]; if (hit) { location.hash = `stock-${hit.code}`; input.value = ""; suggest(); } });
+  document.querySelector(".find").addEventListener("submit", (event) => { event.preventDefault(); const hit = suggest()[0]; if (hit) { location.hash = hit.hash; input.value = ""; suggest(); } });
   list.addEventListener("click", () => { input.value = ""; list.hidden = true; });
   document.addEventListener("click", (event) => {
     const jump = event.target.closest("[data-jump]");
@@ -284,7 +302,7 @@
     data = now.data;
     stocks = new Map(now.rows.map((row) => [row.code, row]));
     const busy = () => main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select") || Boolean(document.querySelector("#importText")?.value); // 已貼上還沒送出的清單不能被重畫清掉
-    const whole = () => /^(market|world|group|groups|chain|chains)$/.test(screen);
+    const whole = () => /^(market|world|group|groups|tags|chain|chains)$/.test(screen);
     if (whole()) whenStill(() => { if (whole() && !busy()) route(true); });
     if (screen === "stock" && stockDate && data.date > stockDate) { reloadStock(openCode()); return; }
     // 個股頁只換價格、價位表和試算，不整頁重畫

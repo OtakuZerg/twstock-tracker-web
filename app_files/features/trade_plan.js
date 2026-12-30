@@ -122,7 +122,7 @@
     const news = events.filter((item) => item.kind === "news" && (Date.parse(date || today) - Date.parse(item.date)) / 86400000 <= 1);
     if (news.length) add(news.some((item) => item.selfReported) ? 56 : 42, "event", `重大訊息：${news[0].title.slice(0, 40)}${news.length > 1 ? `（共 ${news.length} 則）` : ""}`);
     if (events.some((item) => item.kind === "notice" && item.date >= (date || today))) add(47, "event", "被列為注意股票");
-    if (Math.abs(row.pct) >= BIG_MOVE) add(45, "move", `今天${row.pct > 0 ? "漲" : "跌"} ${away(row.pct)}`);
+    if (Math.abs(row.pct) >= BIG_MOVE) add(45, "move", `今天${row.pct > 0 ? "漲" : "跌"} ${ok(row.change) ? `${Number(Math.abs(row.change).toFixed(2))} 元（${away(row.pct)}）` : away(row.pct)}`);
     if (row.inst5 < 0 && row.margin5 > 0 && row.pct5 < 0 && -row.inst5 >= (row.value || 0) * 0.2) add(35, "flow", `近 5 日法人賣（${[["foreign5", "外資"], ["trust5", "投信"], ["dealer5", "自營商"]].filter(([key]) => row[key] < 0).sort((a, b) => row[a[0]] - row[b[0]]).map(([key, name]) => `${name} ${Math.abs(row[key] / 1e8).toFixed(1)} 億`).join("、") || "三大法人"}）、融資增加、股價跌`);
     return list.sort((a, b) => b.weight - a.weight);
   }
@@ -150,7 +150,7 @@
     return next;
   }
 
-  const withQuotes = (rows, quotes) => (quotes.size ? rows.map((row) => { const quote = quotes.get(row.code); return quote ? { ...row, close: quote.price, pct: quote.pct, live: quote.sourceTime, liveDate: quote.sourceDate } : row; }) : rows);
+  const withQuotes = (rows, quotes) => (quotes.size ? rows.map((row) => { const quote = quotes.get(row.code); return quote ? { ...row, close: quote.price, change: quote.change ?? null, pct: quote.pct, live: quote.sourceTime, liveDate: quote.sourceDate } : row; }) : rows);
 
   globalScope.TwStockTradePlan = { normalize, isEmpty, evaluate, levelsFrom, crossings, reasonsFor, attention, mergeQuotes, withQuotes, FEE, TAX, NEAR };
 })(typeof globalThis !== "undefined" ? globalThis : self);

@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "26.17";
+const APP_VERSION = "26.19";
 const STORAGE_KEY = "tsmcTerafabStockRadarV1";
 const LOCAL_STORAGE_BACKUP_MODE = "compact-preferences-v1";
 const DEVICE_SNAPSHOT_KIND = "twstock-device-snapshot";
@@ -1156,7 +1156,156 @@ const STOCK_UNIVERSE = {
   "00995A": { name: "主動中信台灣卓越", suffix: "TW", sector: "ETF / 台股主動" },
   "00996A": { name: "主動兆豐台灣豐收", suffix: "TW", sector: "ETF / 台股主動" },
   "00997A": { name: "主動群益美國增長", suffix: "TW", sector: "ETF / 美股主動" },
-  "00403A": { name: "主動統一升級50", suffix: "TW", sector: "ETF / 台股主動" }
+  "00403A": { name: "主動統一升級50", suffix: "TW", sector: "ETF / 台股主動" },
+  // 概念股名單（stock_tags.js）裡原本沒追蹤的公司，2026-12-30 加入；名稱、市場、產業代碼取自證交所與櫃買中心公司基本資料
+  "1201": { name: "味全", suffix: "TW", officialIndustry: "02", sector: "乳品、飲料、調味食品" },
+  "1217": { name: "愛之味", suffix: "TW", officialIndustry: "02", sector: "飲料、罐頭與調理食品" },
+  "1218": { name: "泰山", suffix: "TW", officialIndustry: "02", sector: "食用油、飲料、食品" },
+  "1227": { name: "佳格", suffix: "TW", officialIndustry: "02", sector: "穀物、乳品、營養食品" },
+  "1229": { name: "聯華", suffix: "TW", officialIndustry: "02", sector: "麵粉食品" },
+  "1313": { name: "聯成", suffix: "TW", officialIndustry: "03", sector: "石化原料" },
+  "2208": { name: "台船", suffix: "TW", officialIndustry: "15", sector: "軍艦、潛艦建造與維修 / 造船與船舶工程" },
+  "2233": { name: "宇隆", suffix: "TW", officialIndustry: "12", sector: "諧波減速機 / 減速機、關節設計" },
+  "2258": { name: "鴻華先進-創", suffix: "TW", officialIndustry: "12", sector: "電動車平台" },
+  "2303": { name: "聯電", suffix: "TW", officialIndustry: "24", sector: "晶圓代工" },
+  "2328": { name: "廣宇", suffix: "TW", officialIndustry: "28", sector: "電子線材" },
+  "2354": { name: "鴻準", suffix: "TW", officialIndustry: "31", sector: "機構零件" },
+  "2355": { name: "敬鵬", suffix: "TW", officialIndustry: "28", sector: "高頻高速電路板" },
+  "2363": { name: "矽統", suffix: "TW", officialIndustry: "24", sector: "觸控 IC、微控制器、電池管理" },
+  "2369": { name: "菱生", suffix: "TW", officialIndustry: "24", sector: "分離式元件與 MEMS 封裝" },
+  "2409": { name: "友達", suffix: "TW", officialIndustry: "26", sector: "玻璃核心基板開發" },
+  "2453": { name: "凌群", suffix: "TW", officialIndustry: "30", sector: "服務機器人" },
+  "2605": { name: "新興", suffix: "TW", officialIndustry: "15", sector: "散裝與油輪航運" },
+  "2606": { name: "裕民", suffix: "TW", officialIndustry: "15", sector: "散裝與油輪航運" },
+  "2607": { name: "榮運", suffix: "TW", officialIndustry: "15", sector: "貨運承攬與物流" },
+  "2608": { name: "嘉里大榮", suffix: "TW", officialIndustry: "15", sector: "貨運承攬與物流" },
+  "2610": { name: "華航", suffix: "TW", officialIndustry: "15", sector: "航空運輸" },
+  "2611": { name: "志信", suffix: "TW", officialIndustry: "15", sector: "場站與倉儲物流" },
+  "2612": { name: "中航", suffix: "TW", officialIndustry: "15", sector: "散裝與油輪航運" },
+  "2613": { name: "中櫃", suffix: "TW", officialIndustry: "15", sector: "場站與倉儲物流" },
+  "2615": { name: "萬海", suffix: "TW", officialIndustry: "15", sector: "貨櫃航運" },
+  "2617": { name: "台航", suffix: "TW", officialIndustry: "15", sector: "散裝與油輪航運" },
+  "2636": { name: "台驊控股", suffix: "TW", officialIndustry: "15", sector: "貨運承攬與物流" },
+  "2637": { name: "慧洋-KY", suffix: "TW", officialIndustry: "15", sector: "散裝與油輪航運" },
+  "2641": { name: "正德", suffix: "TWO", officialIndustry: "15", sector: "散裝與油輪航運" },
+  "2643": { name: "捷迅", suffix: "TWO", officialIndustry: "15", sector: "貨運承攬與物流" },
+  "2646": { name: "星宇航空", suffix: "TW", officialIndustry: "15", sector: "航空運輸" },
+  "2912": { name: "統一超", suffix: "TW", officialIndustry: "18", sector: "便利商店" },
+  "2945": { name: "三商家購", suffix: "TW", officialIndustry: "18", sector: "超市" },
+  "3004": { name: "豐達科", suffix: "TW", officialIndustry: "10", sector: "航太扣件" },
+  "3005": { name: "神基", suffix: "TW", officialIndustry: "25", sector: "強固型電腦" },
+  "3028": { name: "增你強", suffix: "TW", officialIndustry: "29", sector: "通路代理" },
+  "3033": { name: "威健", suffix: "TW", officialIndustry: "29", sector: "通路代理" },
+  "3036": { name: "文曄", suffix: "TW", officialIndustry: "29", sector: "通路代理" },
+  "3055": { name: "蔚華科", suffix: "TW", officialIndustry: "29", sector: "光譜與光損量測 / 雷射改質、孔洞與裂紋檢測" },
+  "3062": { name: "建漢", suffix: "TW", officialIndustry: "27", sector: "衛星寬頻路由器" },
+  "3138": { name: "耀登", suffix: "TW", officialIndustry: "27", sector: "相控陣天線、地面終端" },
+  "3257": { name: "虹冠電", suffix: "TW", officialIndustry: "24", sector: "電源控制 IC" },
+  "3289": { name: "宜特", suffix: "TWO", officialIndustry: "31", sector: "故障分析、可靠度驗證 / 故障分析服務" },
+  "3306": { name: "鼎天", suffix: "TWO", officialIndustry: "27", sector: "衛星導航" },
+  "3338": { name: "泰碩", suffix: "TW", officialIndustry: "28", sector: "熱管、均溫板、液冷模組" },
+  "3354": { name: "律勝", suffix: "TWO", officialIndustry: "28", sector: "軟性基板、保護膠膜" },
+  "3372": { name: "典範", suffix: "TWO", officialIndustry: "24", sector: "光學與微型 IC 封裝" },
+  "3416": { name: "融程電", suffix: "TW", officialIndustry: "25", sector: "強固型平板、工業人機介面" },
+  "3444": { name: "利機", suffix: "TWO", officialIndustry: "29", sector: "IC 載板代理服務" },
+  "3455": { name: "由田", suffix: "TWO", officialIndustry: "26", sector: "光學與影像檢測設備 / 載板最終外觀檢測" },
+  "3479": { name: "安勤", suffix: "TWO", officialIndustry: "25", sector: "嵌入式主機板、系統" },
+  "3483": { name: "力致", suffix: "TWO", officialIndustry: "25", sector: "風扇、均溫板、液冷" },
+  "3532": { name: "台勝科", suffix: "TW", officialIndustry: "24", sector: "矽晶圓製造" },
+  "3545": { name: "敦泰", suffix: "TW", officialIndustry: "24", sector: "觸控與顯示整合晶片" },
+  "3550": { name: "聯穎", suffix: "TW", officialIndustry: "28", sector: "光電複合電纜" },
+  "3551": { name: "世禾", suffix: "TWO", officialIndustry: "35", sector: "設備零組件清洗與再生" },
+  "3563": { name: "牧德", suffix: "TW", officialIndustry: "26", sector: "光學與影像檢測設備 / 線路、外觀檢測" },
+  "3587": { name: "閎康", suffix: "TWO", officialIndustry: "31", sector: "材料與故障分析" },
+  "3605": { name: "宏致", suffix: "TW", officialIndustry: "28", sector: "高速連接器與線組" },
+  "3645": { name: "達邁", suffix: "TW", officialIndustry: "28", sector: "PI 薄膜、軟性基材" },
+  "3673": { name: "TPK-KY", suffix: "TW", officialIndustry: "26", sector: "TGV 試產線" },
+  "3702": { name: "大聯大", suffix: "TW", officialIndustry: "29", sector: "通路代理" },
+  "3710": { name: "連展投控", suffix: "TWO", officialIndustry: "28", sector: "光纖連接與配線" },
+  "3718": { name: "中光電投控", suffix: "TWO", officialIndustry: "26", sector: "AI 視覺辨識、導航模組" },
+  "4541": { name: "晟田", suffix: "TWO", officialIndustry: "20", sector: "發動機、起落架零件" },
+  "4555": { name: "氣立", suffix: "TW", officialIndustry: "05", sector: "靈巧手" },
+  "4571": { name: "鈞興-KY", suffix: "TW", officialIndustry: "05", sector: "微型齒輪 / 機器人齒輪、諧波減速器" },
+  "4573": { name: "高明鐵", suffix: "TWO", market: "興櫃", quoteDisabled: true, officialIndustry: "05", sector: "主動對準、耦光平台" },
+  "4755": { name: "三福化", suffix: "TW", officialIndustry: "21", sector: "顯影液、蝕刻與清洗液" },
+  "4768": { name: "晶呈科技", suffix: "TWO", officialIndustry: "21", sector: "蝕刻用特殊氣體 / 玻璃核心基板、通孔與金屬化" },
+  "4903": { name: "聯光通", suffix: "TWO", officialIndustry: "27", sector: "光纜、系統工程" },
+  "4904": { name: "遠傳", suffix: "TW", officialIndustry: "27", sector: "行動通訊、資通訊服務" },
+  "4909": { name: "新復興", suffix: "TWO", officialIndustry: "27", sector: "高頻微波電路板" },
+  "4939": { name: "亞電", suffix: "TWO", officialIndustry: "28", sector: "軟性基板、覆蓋膜" },
+  "4953": { name: "緯致", suffix: "TWO", officialIndustry: "30", sector: "軟體服務" },
+  "4971": { name: "IET-KY", suffix: "TWO", officialIndustry: "24", sector: "光通訊磊晶片 / 磷化銦磊晶" },
+  "5222": { name: "全訊", suffix: "TW", officialIndustry: "24", sector: "高功率射頻放大器 / 微波元件、飛彈尋標" },
+  "5234": { name: "達興材料", suffix: "TW", officialIndustry: "26", sector: "微影塗層、高純度溶劑" },
+  "5243": { name: "乙盛-KY", suffix: "TW", officialIndustry: "26", sector: "金屬與塑膠機構件" },
+  "5498": { name: "凱崴", suffix: "TWO", officialIndustry: "28", sector: "鑽針及加工" },
+  "5607": { name: "遠雄港", suffix: "TW", officialIndustry: "15", sector: "場站與倉儲物流" },
+  "5608": { name: "四維航", suffix: "TW", officialIndustry: "15", sector: "散裝與油輪航運" },
+  "5609": { name: "中菲行", suffix: "TWO", officialIndustry: "15", sector: "貨運承攬與物流" },
+  "5903": { name: "全家", suffix: "TWO", officialIndustry: "38", sector: "便利商店" },
+  "6152": { name: "百一", suffix: "TW", officialIndustry: "27", sector: "海事衛星設備研製" },
+  "6163": { name: "華電網", suffix: "TWO", officialIndustry: "30", sector: "光傳輸系統整合 / 密碼資產盤點" },
+  "6182": { name: "合晶", suffix: "TWO", officialIndustry: "24", sector: "矽晶圓製造" },
+  "6197": { name: "佳必琪", suffix: "TW", officialIndustry: "28", sector: "主動式銅纜" },
+  "6206": { name: "飛捷", suffix: "TW", officialIndustry: "25", sector: "POS、智慧零售終端" },
+  "6217": { name: "中探針", suffix: "TWO", officialIndustry: "28", sector: "測試座與接觸元件" },
+  "6231": { name: "系微", suffix: "TWO", officialIndustry: "30", sector: "BIOS 更新驗證" },
+  "6235": { name: "華孚", suffix: "TW", officialIndustry: "25", sector: "輕金屬加工" },
+  "6245": { name: "立端", suffix: "TWO", officialIndustry: "27", sector: "網通設備、資安平台" },
+  "6261": { name: "久元", suffix: "TWO", officialIndustry: "24", sector: "測試設備與分類機" },
+  "6263": { name: "普萊德", suffix: "TWO", officialIndustry: "27", sector: "光纖網路設備 / 網路安全閘道器" },
+  "6271": { name: "同欣電", suffix: "TW", officialIndustry: "24", sector: "高頻模組與封測 / 影像感測器與混合模組封裝" },
+  "6416": { name: "瑞祺電通", suffix: "TW", officialIndustry: "27", sector: "網通設備、資安平台" },
+  "6426": { name: "統新", suffix: "TW", officialIndustry: "27", sector: "光通訊濾光片" },
+  "6438": { name: "迅得", suffix: "TW", officialIndustry: "31", sector: "自動化、整廠物流 / 製程設備" },
+  "6443": { name: "元晶", suffix: "TW", officialIndustry: "26", sector: "太空太陽能電池研發" },
+  "6456": { name: "GIS-KY", suffix: "TW", officialIndustry: "26", sector: "觸控模組" },
+  "6488": { name: "環球晶", suffix: "TWO", officialIndustry: "24", sector: "半導體矽晶圓 / 矽晶圓製造" },
+  "6530": { name: "創威", suffix: "TWO", officialIndustry: "27", sector: "光收發、光學次模組" },
+  "6552": { name: "易華電", suffix: "TW", officialIndustry: "24", sector: "COF 軟性載板" },
+  "6588": { name: "東典光電", suffix: "TWO", officialIndustry: "27", sector: "光通訊濾光片" },
+  "6590": { name: "普鴻", suffix: "TWO", officialIndustry: "30", sector: "硬體加密與金鑰 / 金融金鑰管理" },
+  "6613": { name: "朋億*", suffix: "TWO", officialIndustry: "31", sector: "化學品與氣體供應系統 / 化學品供應、廢液回收" },
+  "6668": { name: "中揚光", suffix: "TW", officialIndustry: "26", sector: "光學鏡頭" },
+  "6706": { name: "惠特", suffix: "TW", officialIndustry: "26", sector: "矽光子檢測設備 / 光學組裝、光纖陣列檢測" },
+  "6753": { name: "龍德造船", suffix: "TW", officialIndustry: "15", sector: "高速艦艇、巡邏艇 / 造船與船舶工程" },
+  "6805": { name: "富世達", suffix: "TW", officialIndustry: "28", sector: "液冷快接頭" },
+  "6820": { name: "連訊", suffix: "TWO", market: "興櫃", quoteDisabled: true, officialIndustry: "27", sector: "光纖陣列、跳線與配線" },
+  "6826": { name: "和淞", suffix: "TWO", market: "興櫃", quoteDisabled: true, officialIndustry: "31", sector: "氣體供應、監控系統" },
+  "6829": { name: "千附精密", suffix: "TWO", officialIndustry: "24", sector: "機身結構件、發動機零件" },
+  "6830": { name: "汎銓", suffix: "TW", officialIndustry: "31", sector: "光波導損耗分析 / 奈米結構與故障分析" },
+  "6865": { name: "偉康科技", suffix: "TWO", officialIndustry: "36", sector: "憑證自動化管理" },
+  "6922": { name: "宸曜", suffix: "TWO", officialIndustry: "25", sector: "車載、軌道強固電腦" },
+  "6949": { name: "沛爾*-創", suffix: "TW", officialIndustry: "22", sector: "細胞治療" },
+  "7714": { name: "創泓科技", suffix: "TWO", officialIndustry: "36", sector: "方案代理與維運" },
+  "7717": { name: "萊德光電-KY", suffix: "TWO", officialIndustry: "27", sector: "光纖被動元件 / 衛星雷射通訊被動元件" },
+  "7719": { name: "碳基", suffix: "TWO", market: "興櫃", quoteDisabled: true, officialIndustry: "20", sector: "複材機體、整機組裝" },
+  "7728": { name: "光焱科技", suffix: "TWO", officialIndustry: "31", sector: "矽光子晶圓缺陷定位 / 矽光子量測設備" },
+  "7763": { name: "崇舜", suffix: "TWO", market: "興櫃", quoteDisabled: true, officialIndustry: "21", sector: "特殊胺類固化劑" },
+  "7765": { name: "中華資安", suffix: "TW", officialIndustry: "36", sector: "監控與事件應變 / 防火牆升級規劃" },
+  "7821": { name: "神數", suffix: "TW", officialIndustry: "12", sector: "車用電子" },
+  "7854": { name: "佐茂", suffix: "TWO", market: "興櫃", quoteDisabled: true, officialIndustry: "25", sector: "鋰電池模組" },
+  "8011": { name: "台通", suffix: "TW", officialIndustry: "27", sector: "光纜、光纖配件" },
+  "8034": { name: "榮群", suffix: "TWO", officialIndustry: "27", sector: "光傳輸設備" },
+  "8045": { name: "達運光電", suffix: "TW", officialIndustry: "27", sector: "光傳輸、寬頻設備" },
+  "8048": { name: "德勝", suffix: "TWO", officialIndustry: "27", sector: "光纖交換、轉換器" },
+  "8064": { name: "東捷", suffix: "TWO", officialIndustry: "26", sector: "雷射改質、玻璃切割" },
+  "8074": { name: "鉅橡", suffix: "TWO", officialIndustry: "28", sector: "鑽孔墊板、蓋板 / 鑽孔蓋板、墊板" },
+  "8089": { name: "康全電訊", suffix: "TWO", officialIndustry: "27", sector: "光纖寬頻接取" },
+  "8111": { name: "立碁", suffix: "TWO", officialIndustry: "26", sector: "矽光模組開發" },
+  "8112": { name: "至上", suffix: "TW", officialIndustry: "29", sector: "通路代理" },
+  "8147": { name: "正淩", suffix: "TWO", officialIndustry: "28", sector: "光模組連接器 / 電源連接器" },
+  "8227": { name: "巨有科技", suffix: "TWO", officialIndustry: "24", sector: "客製化 IC 設計與量產服務" },
+  "8272": { name: "全景軟體", suffix: "TWO", officialIndustry: "30", sector: "身分認證與簽章 / 電子簽章防護" },
+  "8367": { name: "建新國際", suffix: "TW", officialIndustry: "15", sector: "場站與倉儲物流" },
+  "8374": { name: "羅昇", suffix: "TW", officialIndustry: "05", sector: "機械手臂、自動化整合" },
+  "8908": { name: "欣雄", suffix: "TW", officialIndustry: "23", sector: "天然氣供應、管線服務" },
+  "9908": { name: "大台北", suffix: "TW", officialIndustry: "23", sector: "區域供氣、管線工程" },
+  "9917": { name: "中保科", suffix: "TW", officialIndustry: "20", sector: "系統保全、智慧安防" },
+  "9918": { name: "欣天然", suffix: "TW", officialIndustry: "23", sector: "天然氣供應、用戶服務" },
+  "9925": { name: "新保", suffix: "TW", officialIndustry: "20", sector: "系統保全、安全管理" },
+  "9926": { name: "新海", suffix: "TW", officialIndustry: "23", sector: "天然氣供應、導管工程" },
+  "9931": { name: "欣高", suffix: "TW", officialIndustry: "23", sector: "天然氣供應、導管裝置" }
 };
 
 const LOW_ORBIT_SATELLITE_CODES = ["3491", "3105", "2313", "2312", "6285", "2367", "2485", "4916"];
@@ -4026,6 +4175,28 @@ function formatPct(value) {
   const number = toNumber(value);
   if (number === null) return "-";
   return `${number >= 0 ? "+" : ""}${number.toFixed(2)}%`;
+}
+
+// v26.18：價格漲跌一律同時寫元（指數寫點）與百分比。報價沒有附漲跌時，用同一筆報價的成交價減昨收；兩者都沒有就只寫百分比
+function quoteChangeValue(quote) {
+  const change = toNumber(quote?.change);
+  if (change !== null) return change;
+  const price = toNumber(quote?.price);
+  const previousClose = toNumber(quote?.previousClose);
+  return price !== null && previousClose !== null ? price - previousClose : null;
+}
+
+function formatChangeValue(value) {
+  const number = toNumber(value);
+  return number === null ? "" : `${number > 0 ? "+" : ""}${formatNumber(number)}`;
+}
+
+function formatMove(change, pct) {
+  return [formatChangeValue(change), toNumber(pct) === null ? "" : formatPct(pct)].filter(Boolean).join(" / ") || "-";
+}
+
+function formatQuoteMove(quote) {
+  return formatMove(quoteChangeValue(quote), quote?.pct);
 }
 
 function formatSignedMetric(value, digits = 1, suffix = "") {
@@ -13036,7 +13207,7 @@ function retailSentimentSignal(code, technical = null) {
     components.push(chipProxyComponent(
       "量價情緒",
       score,
-      `${direction}：${vol.zScore.toFixed(1)}σ，量能×${vol.ratio.toFixed(1)}${pct !== null ? `，今日 ${formatPct(pct)}` : ""}`,
+      `${direction}：${vol.zScore.toFixed(1)}σ，量能×${vol.ratio.toFixed(1)}${pct !== null ? `，今日 ${formatQuoteMove(quote)}` : ""}`,
       { source: "本機日線 / 報價", asOf: vol.date || t?.latest?.date || "", rule: "放量 + 單日漲跌 proxy" }
     ));
   }
@@ -13177,6 +13348,7 @@ function buildStockHeatSignal(code, technical = null, options = {}) {
   const quote = quoteFor(code);
   const close = toNumber(quote?.price ?? t.latest?.close);
   const changePct = toNumber(quote?.pct ?? t.changePct);
+  const changeText = formatMove(toNumber(quote?.pct) !== null ? quoteChangeValue(quote) : t.latest?.close && t.previous?.close ? t.latest.close - t.previous.close : null, changePct);
   const rsi14 = toNumber(t.rsi14);
   const volumeRatio = toNumber(t.volumeRatio);
   const bias20 = toNumber(t.bias20);
@@ -13280,18 +13452,18 @@ function buildStockHeatSignal(code, technical = null, options = {}) {
   addLongMaBiasFactor(maBiasProfilePeriod(t.maBiasProfile, 240));
 
   if (volumeRatio !== null && changePct !== null) {
-    if (volumeRatio >= 2 && changePct > 0) addHeat("放量上漲", 8, `量能 ${formatNumber(volumeRatio, 2)}x，漲跌幅 ${formatPct(changePct)}`, { source: "本機日線 / 報價", asOf: date });
-    else if (volumeRatio >= 1.5 && changePct > 0) addHeat("量價升溫", 5, `量能 ${formatNumber(volumeRatio, 2)}x，漲跌幅 ${formatPct(changePct)}`, { source: "本機日線 / 報價", asOf: date });
-    if (volumeRatio >= 1.8 && changePct < 0) addDeep("放量下跌", 8, `量能 ${formatNumber(volumeRatio, 2)}x，漲跌幅 ${formatPct(changePct)}`, { source: "本機日線 / 報價", asOf: date });
+    if (volumeRatio >= 2 && changePct > 0) addHeat("放量上漲", 8, `量能 ${formatNumber(volumeRatio, 2)}x，漲跌 ${changeText}`, { source: "本機日線 / 報價", asOf: date });
+    else if (volumeRatio >= 1.5 && changePct > 0) addHeat("量價升溫", 5, `量能 ${formatNumber(volumeRatio, 2)}x，漲跌 ${changeText}`, { source: "本機日線 / 報價", asOf: date });
+    if (volumeRatio >= 1.8 && changePct < 0) addDeep("放量下跌", 8, `量能 ${formatNumber(volumeRatio, 2)}x，漲跌 ${changeText}`, { source: "本機日線 / 報價", asOf: date });
   } else {
     missing.push("量價");
   }
 
   if (changePct !== null) {
-    if (changePct >= 5) addHeat("單日急漲", 8, `漲跌幅 ${formatPct(changePct)}`, { source: quote?.source || "本機日線 / 報價", asOf: quote?.sourceDate || date });
-    else if (changePct >= 3) addHeat("單日強彈", 5, `漲跌幅 ${formatPct(changePct)}`, { source: quote?.source || "本機日線 / 報價", asOf: quote?.sourceDate || date });
-    if (changePct <= -5) addDeep("單日急跌", 8, `漲跌幅 ${formatPct(changePct)}`, { source: quote?.source || "本機日線 / 報價", asOf: quote?.sourceDate || date });
-    else if (changePct <= -3) addDeep("單日重跌", 5, `漲跌幅 ${formatPct(changePct)}`, { source: quote?.source || "本機日線 / 報價", asOf: quote?.sourceDate || date });
+    if (changePct >= 5) addHeat("單日急漲", 8, `漲跌 ${changeText}`, { source: quote?.source || "本機日線 / 報價", asOf: quote?.sourceDate || date });
+    else if (changePct >= 3) addHeat("單日強彈", 5, `漲跌 ${changeText}`, { source: quote?.source || "本機日線 / 報價", asOf: quote?.sourceDate || date });
+    if (changePct <= -5) addDeep("單日急跌", 8, `漲跌 ${changeText}`, { source: quote?.source || "本機日線 / 報價", asOf: quote?.sourceDate || date });
+    else if (changePct <= -3) addDeep("單日重跌", 5, `漲跌 ${changeText}`, { source: quote?.source || "本機日線 / 報價", asOf: quote?.sourceDate || date });
   }
 
   if (kd?.k !== null && kd?.d !== null) {
@@ -22714,11 +22886,11 @@ function renderScreener() {
     const bg = val >= goodThresh ? "rgba(183,32,46,0.12)" : val < 0 ? "rgba(39,101,74,0.12)" : "transparent";
     return `<td style="text-align:center;background:${bg};font-weight:700;">${typeof val === "number" ? val.toFixed(val % 1 === 0 ? 0 : 1) : "-"}</td>`;
   }
-  function pctCell(v, group = "") {
+  function pctCell(v, group = "", below = "") {
     const attr = group ? ` data-sc="${group}"` : "";
     if (v === null || v === undefined) return `<td${attr} style="text-align:right;color:var(--muted);">-</td>`;
     const cls = v > 0 ? "color:var(--bad);" : v < 0 ? "color:var(--good);" : "";
-    return `<td${attr} style="text-align:right;${cls}font-weight:600;">${v > 0 ? "+" : ""}${v.toFixed(1)}%</td>`;
+    return `<td${attr} style="text-align:right;${cls}font-weight:600;">${v > 0 ? "+" : ""}${v.toFixed(1)}%${below ? `<div style="font-size:0.7rem;">${below}</div>` : ""}</td>`;
   }
   function sortHeader(key, label, group = "") {
     const active = sort === key;
@@ -22774,7 +22946,7 @@ function renderScreener() {
             <div class="kv-row"><span>散戶情緒</span><strong class="${signalToneClass(retailSentiment)}" style="font-size:0.8rem;">${escapeHtml(retailSentiment?.label || "-")}</strong></div>
             <div class="kv-row"><span>研究判斷</span><strong style="font-size:0.8rem;">${escapeHtml(analystLens.stance)}</strong></div>
             <div style="margin-top:8px;color:var(--muted);font-size:0.78rem;">${marketKeywordHtml(radar.notes.length ? radar.notes.join("；") : tradePlan.actionNote)}</div>
-            ${quote ? `<div style="margin-top:6px;color:var(--muted);font-size:0.76rem;">現價 ${formatNumber(quote.price)} / ${formatPct(quote.pct)}</div>` : ""}
+            ${quote ? `<div style="margin-top:6px;color:var(--muted);font-size:0.76rem;">現價 ${formatNumber(quote.price)}，今日 ${formatQuoteMove(quote)}</div>` : ""}
           </article>
         `).join("")}
       </div>
@@ -22905,7 +23077,7 @@ function renderScreener() {
           <td data-sc="sc-g6" style="font-size:0.78rem;">${escapeHtml(execution.entry)}</td>
           <td data-sc="sc-g4" class="num down">${execution.stopPrice !== null ? formatNumber(execution.stopPrice) : "-"}</td>
           <td data-sc="sc-g4" class="num">${execution.riskPerShare !== null ? formatNumber(execution.riskPerShare) : "-"}</td>
-          ${pctCell(quote?.pct ?? null)}
+          ${pctCell(quote?.pct ?? null, "", formatChangeValue(quoteChangeValue(quote)))}
           <td data-sc="sc-g6" style="text-align:center;">${sc.ma !== undefined ? `<span style="font-weight:700;color:${sc.ma >= 3 ? "var(--bad)" : sc.ma >= 1 ? "" : "var(--muted)"};">${sc.ma}</span>` : "-"}</td>
           ${pctCell(rsMulti?.r21 ?? null, "sc-g5")}
           ${pctCell(rsMulti?.r65 ?? null)}
@@ -23953,7 +24125,7 @@ function conceptStockRows(entries, options = {}) {
     return `
       <div class="rank-row" style="cursor:pointer;" data-jump-section="report" data-jump-stock-code="${escapeHtml(entry.stock.code)}">
         <span>${escapeHtml(entry.stock.code)} ${escapeHtml(entry.stock.name)} ${subBadge}</span>
-        <strong class="${changeClass(entry.pct)}">${priceText} ${formatPct(entry.pct)}${escapeHtml(volumeText)}</strong>
+        <strong class="${changeClass(entry.pct)}">${priceText} ${formatQuoteMove(quote)}${escapeHtml(volumeText)}</strong>
       </div>`;
   }).join("");
 }
@@ -24251,6 +24423,7 @@ function themeRegimeFeatureForStock(stock) {
     code,
     name: stock?.name || "",
     quotePct: toNumber(quote?.pct),
+    quoteChange: quoteChangeValue(quote),
     quoteDate: quote?.sourceDate || "",
     quoteFallback: Boolean(quote?.fallbackUsed || quote?.sourceKind === "fallback"),
     quoteSourceKind: quote?.sourceKind || "",
@@ -24399,7 +24572,7 @@ function themeRegimeStockRows(rows, emptyText) {
   return list.map((row) => `
     <div class="rank-row" style="cursor:pointer;" data-jump-section="report" data-jump-stock-code="${escapeHtml(row.code)}">
       <span>${escapeHtml(row.code)} ${escapeHtml(row.name || "")}<div style="font-size:0.7rem;color:var(--muted);">${escapeHtml(row.activeEtfLabel || row.chipLabel || "本機 proxy")}</div></span>
-      <strong class="${changeClass(row.quotePct)}">${row.quotePct !== null && row.quotePct !== undefined ? formatPct(row.quotePct) : "-"}</strong>
+      <strong class="${changeClass(row.quotePct)}">${row.quotePct !== null && row.quotePct !== undefined ? formatMove(row.quoteChange, row.quotePct) : "-"}</strong>
     </div>
   `).join("");
 }
@@ -27390,7 +27563,7 @@ function retirementIncomeRowHtml(stock) {
   const pd = isEtfCode(stock.code) ? etfPremiumDiscountInfo(stock.code) : null;
   const timing = retirementBuyTimingSignal(stock);
   const quoteText = quote
-    ? `${formatNumber(quote.price)} <span class="${changeClass(quote.pct)}">${formatPct(quote.pct)}</span>`
+    ? `${formatNumber(quote.price)} <span class="${changeClass(quote.pct)}">${formatQuoteMove(quote)}</span>`
     : "待報價";
   const yieldText = dividendYield !== null ? formatPercentMetric(dividendYield, 2) : "待估值";
   const pdText = isEtfCode(stock.code)
@@ -27860,7 +28033,7 @@ function renderCustomGroupsManager() {
       const q = quoteFor(m.code);
       const priceStr = q ? ` ${formatNumber(q.price)}` : "";
       const chgClass = q ? changeClass(q.pct) : "flat";
-      const chgStr = q ? ` <span class="${chgClass}" style="font-size:0.72rem;">${formatPct(q.pct)}</span>` : "";
+      const chgStr = q ? ` <span class="${chgClass}" style="font-size:0.72rem;">${formatQuoteMove(q)}</span>` : "";
       return `<span class="chip" style="gap:4px;position:relative;">
         ${escapeHtml(m.name || m.code)} <span style="color:var(--muted);font-size:0.78rem;">${escapeHtml(m.code)}</span>${priceStr}${chgStr}
         ${m.label ? `<span class="badge expand" style="min-height:18px;padding:1px 6px;font-size:0.70rem;">${escapeHtml(m.label)}</span>` : ""}
@@ -27951,7 +28124,7 @@ function renderUserThemeAdditionsPanel() {
       const q = quoteFor(code);
       const priceStr = q ? ` <span style="font-weight:700;">${formatNumber(q.price)}</span>` : "";
       const chgClass = q ? changeClass(q.pct) : "flat";
-      const chgStr = q ? ` <span class="${chgClass}" style="font-size:0.7rem;">${formatPct(q.pct)}</span>` : "";
+      const chgStr = q ? ` <span class="${chgClass}" style="font-size:0.7rem;">${formatQuoteMove(q)}</span>` : "";
       const isHidden = hiddenCodes.has(code);
       const isAdded = (additions[currentTheme] || []).some((e) => e.code === code);
       const badge = isHidden
@@ -27989,7 +28162,7 @@ function renderUserThemeAdditionsPanel() {
           const q = quoteFor(s.code);
           const priceStr = q ? ` ${formatNumber(q.price)}` : "";
           const chgClass = q ? changeClass(q.pct) : "flat";
-          const chgStr = q ? ` <span class="${chgClass}" style="font-size:0.72rem;">${formatPct(q.pct)}</span>` : "";
+          const chgStr = q ? ` <span class="${chgClass}" style="font-size:0.72rem;">${formatQuoteMove(q)}</span>` : "";
           return `<span class="chip" style="gap:4px;">${escapeHtml(s.name || s.code)} <span style="color:var(--muted);font-size:0.78rem;">${escapeHtml(s.code)}</span>${priceStr}${chgStr}
             <button type="button" data-pool-remove="${escapeHtml(themeKey)}|${escapeHtml(s.code)}" style="border:0;background:0;color:var(--bad);font-weight:900;cursor:pointer;padding:0 2px;font-size:0.9rem;line-height:1;" title="從股池移除">×</button>
           </span>`;
@@ -29121,7 +29294,7 @@ function renderEtfResearchSection(stock, quote) {
     <div class="report-grid" style="margin-top:14px;">
       <div class="report-card">
         <h3>ETF 基本資訊</h3>
-        <div class="kv-row"><span>現價</span><strong>${formatNumber(quote?.price)} ${quote?.pct != null ? `<span class="${changeClass(quote.pct)}">(${formatPct(quote.pct)})</span>` : ""}</strong></div>
+        <div class="kv-row"><span>現價</span><strong>${formatNumber(quote?.price)} ${quote?.pct != null ? `<span class="${changeClass(quote.pct)}">(${formatQuoteMove(quote)})</span>` : ""}</strong></div>
         ${nav ? `<div class="kv-row"><span>淨值 (NAV)</span><strong>${formatNumber(nav.nav)} <span style="color:var(--muted);font-size:0.72rem;">${escapeHtml(nav.date || "")}</span></strong></div>` : ""}
         <div class="kv-row"><span>折溢價</span><strong>${pd ? `<span class="chip ${pd.tone}">${escapeHtml(pd.label)}</span>` : "<span style='color:var(--muted)'>按「更新ETF」取淨值</span>"}</strong></div>
         <div class="kv-row"><span>規模 (AUM)</span><strong>${liq.aum != null ? formatNumber(liq.aum, 0) + " 億 NTD" : "-"}${liq.asOf ? ` <span style="color:var(--muted);font-size:0.72rem;">(${escapeHtml(liq.asOf)})</span>` : ""}</strong></div>
@@ -29741,7 +29914,7 @@ function renderSnapshots() {
           </div>
           <div class="snapshot-trend-metrics">
             <div class="kv-row"><span>觀測窗口</span><strong>${trend.observationCount} 筆 / ${escapeHtml(trend.spanLabel)}</strong></div>
-            <div class="kv-row"><span>單日變化</span><strong class="${changeClass(trend.latestPct)}">${formatPct(trend.latestPct)}</strong></div>
+            <div class="kv-row"><span>單日變化</span><strong class="${changeClass(trend.latestPct)}">${formatQuoteMove(trend.latest)}</strong></div>
             <div class="kv-row"><span>量能 vs 視窗均量</span><strong class="${changeClass(trend.volumePct)}">${formatPct(trend.volumePct)}</strong></div>
           </div>
         </article>
@@ -31903,7 +32076,7 @@ function renderTaifexInstitutionalHtml() {
     return `
       <div class="report-card">
         <h3>${escapeHtml(meta.label)}</h3>
-        <div class="kv-row"><span>最近月報價</span><strong class="${changeClass(quote.change)}">${quote.last !== null && quote.last !== undefined ? `${formatNumber(quote.last, 0)} (${formatPct(quote.pct)})` : "-"}</strong></div>
+        <div class="kv-row"><span>最近月報價</span><strong class="${changeClass(quote.change)}">${quote.last !== null && quote.last !== undefined ? `${formatNumber(quote.last, 0)} (${formatMove(quote.change, quote.pct)})` : "-"}</strong></div>
         <div class="kv-row"><span>成交量 / 全市場未平倉</span><strong>${quote.volume !== null && quote.volume !== undefined ? formatNumber(quote.volume, 0) : "-"} / ${quote.openInterest !== null && quote.openInterest !== undefined ? formatNumber(quote.openInterest, 0) : "-"}</strong></div>
         <div class="kv-row"><span>外資多方 / 空方 OI</span><strong>${foreignLong !== null ? formatNumber(foreignLong, 0) : "-"} / ${foreignShort !== null ? formatNumber(foreignShort, 0) : "-"} 口</strong></div>
         <div class="kv-row"><span>外資淨未平倉</span><strong class="${changeClass(product.foreign?.net)}">${product.foreign ? `${formatNumber(product.foreign.net, 0)} 口` : "-"}</strong></div>
@@ -33542,7 +33715,7 @@ function etfMiniQuoteRow(code) {
   const pct = quote?.pct ?? null;
   const pd = etfPremiumDiscountInfo(code);
   const pdChip = pd ? ` <span class="chip ${pd.tone}" style="font-size:0.68rem;padding:1px 5px;">${escapeHtml(pd.label)}</span>` : "";
-  return `<span class="chip ${pct > 0 ? "up" : pct < 0 ? "down" : ""}" title="${escapeHtml(quote?.source || "尚未更新報價")}">${escapeHtml(code)} ${escapeHtml(stock.name || "")}${price !== null ? ` ${formatNumber(price)} (${formatPct(pct)})` : ""}${pdChip}</span>`;
+  return `<span class="chip ${pct > 0 ? "up" : pct < 0 ? "down" : ""}" title="${escapeHtml(quote?.source || "尚未更新報價")}">${escapeHtml(code)} ${escapeHtml(stock.name || "")}${price !== null ? ` ${formatNumber(price)} (${formatQuoteMove(quote)})` : ""}${pdChip}</span>`;
 }
 
 function renderEtfNavSummaryPanel(codes = null) {
@@ -33660,7 +33833,7 @@ function renderJapanEtfsPanel() {
             <div class="kv-row"><span>日均成交量</span><strong>${liquidity.avgDailyVolume != null ? formatNumber(liquidity.avgDailyVolume, 0) + " 張/日" : "-"}</strong></div>
             <div class="kv-row"><span>費用率（TER）</span><strong>${info.ter != null ? info.ter + "%" : "-"} <span style="color:var(--muted);font-size:0.78rem;">⚠️ 以官方公開說明書為準</span></strong></div>
             <div class="kv-row"><span>配息頻率</span><strong>${escapeHtml(info.distribution || "-")}</strong></div>
-            <div class="kv-row"><span>現價</span><strong>${formatNumber(quote?.price)} ${quote?.pct != null ? `<span class="${changeClass(quote.pct)}">(${formatPct(quote.pct)})</span>` : ""}</strong></div>
+            <div class="kv-row"><span>現價</span><strong>${formatNumber(quote?.price)} ${quote?.pct != null ? `<span class="${changeClass(quote.pct)}">(${formatQuoteMove(quote)})</span>` : ""}</strong></div>
             ${(() => { const nav = etfNavFor(code); const pd = etfPremiumDiscountInfo(code); return nav ? `<div class="kv-row"><span>淨值 / 折溢價</span><strong>${formatNumber(nav.nav)} ${pd ? `<span class="chip ${pd.tone}" style="font-size:0.72rem;">${escapeHtml(pd.label)}</span>` : ""}</strong></div>` : ""; })()}
             <div class="kv-row"><span>配息屬性</span><strong style="font-size:0.85rem;">${escapeHtml(tax.taxNote || "-")}</strong></div>
             <p style="color:var(--muted);font-size:0.78rem;line-height:1.5;margin:8px 0 0;">${(tax.cautions || []).map((c) => `• ${escapeHtml(c)}`).join("<br/>")}</p>
@@ -35483,13 +35656,13 @@ function dispositionProxyRiskSignal(code, context = {}) {
   if (pct !== null) {
     if (Math.abs(pct) >= 9.5) {
       riskScore += 14;
-      reasons.push(`接近漲跌停 ${formatSignedMetric(pct, 1, "%")}`);
+      reasons.push(`接近漲跌停 ${formatQuoteMove(quote)}`);
     } else if (Math.abs(pct) >= 7) {
       riskScore += 8;
-      reasons.push(`單日波動 ${formatSignedMetric(pct, 1, "%")}`);
+      reasons.push(`單日波動 ${formatQuoteMove(quote)}`);
     } else if (Math.abs(pct) >= 5) {
       riskScore += 4;
-      reasons.push(`單日波動 ${formatSignedMetric(pct, 1, "%")}`);
+      reasons.push(`單日波動 ${formatQuoteMove(quote)}`);
     }
   }
   if (["micro", "small"].includes(liquidity?.tier) && riskScore >= 14) {
@@ -35916,7 +36089,7 @@ function renderDispositionProxyRows(rows) {
           <tr>
             <th>股票</th>
             <th>風險</th>
-            <th class="num">今日%</th>
+            <th class="num">今日漲跌</th>
             <th class="num">量能</th>
             <th>線索</th>
           </tr>
@@ -35926,7 +36099,7 @@ function renderDispositionProxyRows(rows) {
             <tr style="cursor:pointer;" data-jump-section="report" data-jump-stock-code="${escapeHtml(stock.code)}">
               <td><strong>${escapeHtml(stock.code)}</strong> ${escapeHtml(stock.name)}</td>
               <td>${dispositionRiskChipHtml(signal)}<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">${formatNumber(signal.riskScore, 0)} / low</div></td>
-              <td class="num ${changeClass(quote?.pct ?? null)}">${quote?.pct !== null && quote?.pct !== undefined ? formatPct(quote.pct) : "-"}</td>
+              <td class="num ${changeClass(quote?.pct ?? null)}">${quote?.pct !== null && quote?.pct !== undefined ? `${formatPct(quote.pct)}<div style="font-size:0.7rem;">${formatChangeValue(quoteChangeValue(quote))}</div>` : "-"}</td>
               <td class="num">${vol ? `${formatNumber(vol.zScore, 1)}σ / ${formatNumber(vol.ratio, 1)}x` : "-"}</td>
               <td style="font-size:0.78rem;">${marketKeywordHtml(signal.reasons?.join("；") || "-")}</td>
             </tr>
@@ -35947,7 +36120,7 @@ function renderDispositionWatchlistRows(rows) {
             <th>股票</th>
             <th>分層</th>
             <th class="num">風險分</th>
-            <th class="num">今日%</th>
+            <th class="num">今日漲跌</th>
             <th class="num">量能</th>
             <th>線索</th>
             <th>下一步</th>
@@ -35962,7 +36135,7 @@ function renderDispositionWatchlistRows(rows) {
                 <div class="${escapeHtml(bucket.tone)}" style="font-size:0.72rem;font-weight:800;margin-top:2px;">${escapeHtml(bucket.label)}</div>
               </td>
               <td class="num"><strong>${formatNumber(signal.riskScore, 0)}</strong><div style="font-size:0.7rem;color:var(--muted);">${escapeHtml(signal.confidence || "-")}</div></td>
-              <td class="num ${changeClass(quote?.pct ?? null)}">${quote?.pct !== null && quote?.pct !== undefined ? formatPct(quote.pct) : "-"}</td>
+              <td class="num ${changeClass(quote?.pct ?? null)}">${quote?.pct !== null && quote?.pct !== undefined ? `${formatPct(quote.pct)}<div style="font-size:0.7rem;">${formatChangeValue(quoteChangeValue(quote))}</div>` : "-"}</td>
               <td class="num">${vol ? `${formatNumber(vol.zScore, 1)}σ / ${formatNumber(vol.ratio, 1)}x` : "-"}</td>
               <td style="font-size:0.78rem;line-height:1.45;">${marketKeywordHtml(signal.reasons?.join("；") || bucket.detail || "-")}<div style="font-size:0.7rem;color:var(--muted);margin-top:2px;">${escapeHtml(signal.source || "-")} ${signal.asOf ? `· ${escapeHtml(signal.asOf)}` : ""}</div></td>
               <td style="font-size:0.78rem;">${escapeHtml(bucket.action)}</td>
@@ -41123,6 +41296,7 @@ function dailyChangePctInfo(stock) {
   if (quotePct !== null) {
     return {
       pct: quotePct,
+      change: quoteChangeValue(quote),
       price: toNumber(quote?.price),
       source: quote.source || "報價快取",
       asOf: quote.sourceDate || quote.time || quote.fetchedAt || ""
@@ -41134,6 +41308,7 @@ function dailyChangePctInfo(stock) {
   if (latest?.close && previous?.close) {
     return {
       pct: (latest.close - previous.close) / previous.close * 100,
+      change: latest.close - previous.close,
       price: latest.close,
       source: latest.source || "日線快取",
       asOf: latest.date || ""
@@ -41205,7 +41380,7 @@ function buildDailyChangeBriefRows(limit = 10) {
     };
 
     if (pctInfo.pct !== null) {
-      addReason(`今日 ${formatPct(pctInfo.pct)}`, changeClass(pctInfo.pct), Math.min(18, Math.abs(pctInfo.pct) * 2.2));
+      addReason(`今日 ${formatMove(pctInfo.change, pctInfo.pct)}`, changeClass(pctInfo.pct), Math.min(18, Math.abs(pctInfo.pct) * 2.2));
     }
     if (vol && vol.zScore >= 1.4) {
       addReason(`${vol.bullish ? "放量紅K" : "放量黑K"} ${formatNumber(vol.zScore, 1)}σ`, vol.bullish ? "up" : "down", Math.min(12, vol.zScore * 4));
@@ -41240,6 +41415,7 @@ function buildDailyChangeBriefRows(limit = 10) {
     const row = {
       stock,
       pct: pctInfo.pct,
+      change: pctInfo.change ?? null,
       price: pctInfo.price,
       source: pctInfo.source,
       asOf: pctInfo.asOf,
@@ -41304,6 +41480,7 @@ function renderDailyChangeBriefPanel() {
               </span>
               <span class="daily-brief-side">
                 <strong class="${changeClass(row.pct)}">${row.pct !== null ? formatPct(row.pct) : "-"}</strong>
+                ${row.change !== null ? `<small class="${changeClass(row.change)}">${formatChangeValue(row.change)} 元</small>` : ""}
                 <small class="${radarToneClass(row.radar?.score)}">${row.radar?.score !== undefined ? `${row.radar.score} 雷達` : "待雷達"}</small>
                 <small class="${signalToneClass(row.bigMoney)}">${escapeHtml(row.bigMoney?.label || "大戶待判")}</small>
                 <small class="${signalToneClass(row.retailSentiment)}">${escapeHtml(row.retailSentiment?.label || "散戶待判")}</small>
@@ -43840,7 +44017,7 @@ function renderTraderDesk() {
     ...row,
     priceText: row.quoteAvailable ? formatNumber(row.price) : "待更新",
     pctTone: changeClass(row.pct),
-    pctText: row.pct !== null ? formatPct(row.pct) : "報價待更新"
+    pctText: row.pct !== null ? formatMove(row.change, row.pct) : "報價待更新"
   }));
 
   const reviewRows = (state.holdings || []).map((holding) => {
@@ -43875,7 +44052,7 @@ function renderTraderDesk() {
     quickLook,
     sessionBrief: {
       date: dateKeyInTaipei(),
-      market: marketUsable ? `加權 ${formatPct(market.pct)}` : "市場資料待核對",
+      market: marketUsable ? `加權 ${formatMove(market.change, market.pct)}` : "市場資料待核對",
       marketSource: marketUsable ? `${market.source || "市場快照"} · ${market.sourceDate || market.fetchedAt || "日期待補"}` : "先確認大盤、海外市場與夜盤日期",
       tracking: `${reviewRows.length} 檔追蹤 · ${pending} 檔待補`,
       trackingNote: "先看自己的風險，再找新機會",
@@ -44228,7 +44405,7 @@ function exportHoldingsCsv() {
 }
 
 function exportWatchlistCsv() {
-  const rows = [["代碼", "名稱", "產業", "現價", "漲跌%", "PE", "PBR", "殖利率%", "市值(億)", "RSI14", "訊號"]];
+  const rows = [["代碼", "名稱", "產業", "現價", "漲跌", "漲跌%", "PE", "PBR", "殖利率%", "市值(億)", "RSI14", "訊號"]];
   for (const stock of WATCHLIST) {
     const quote = quoteFor(stock.code);
     const valuation = valuationFor(stock.code);
@@ -44240,6 +44417,7 @@ function exportWatchlistCsv() {
       stock.name || "",
       stock.sector || stock.officialIndustry || "",
       quote?.price ?? "",
+      quoteChangeValue(quote) ?? "",
       quote?.pct ?? "",
       valuation?.pe ?? "",
       valuation?.pbr ?? "",

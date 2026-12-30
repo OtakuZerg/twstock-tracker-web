@@ -276,7 +276,7 @@
     const growing = Boolean(globalThis.TwStockWebEnv && !globalThis.TwStockWebEnv.hasRelay() && otcDays && otcDays < read.length && days.get(last.date).tpexQuotes && !last.gaps.length);
     const late = [!flowless && !growing && otcDays < read.length || !days.get(last.date).tpexQuotes ? "上櫃股票" : "", flowless ? "三大法人買賣超" : "", complete ? "" : "近 5 日的部分日期", filled(industries) ? "" : "產業分類", last.marginTotal ? "" : "當日融資"].filter(Boolean);
     return {
-      date, index: line, technical, totals, complete, flowless, futures: Object.entries(futures.days || {}).sort().slice(-2).map(([day, net]) => ({ date: day, ...net })), marginDate: last.marginTotal ? date : "", daysRead: read.slice(-5).length, industries: F.buildIndustries(stocks, last.sectors, records[0].sectors || {}),
+      date, index: line, technical, totals, complete, flowless, futures: Object.entries(futures.days || {}).sort().slice(-2).map(([day, net]) => ({ date: day, ...net })), marginDate: last.marginTotal ? date : "", daysRead: read.slice(-5).length, industries: F.buildIndustries(stocks, last.sectors, records[0].sectors || {}, records[records.length - 2]?.sectors || {}),
       up: stocks.filter((row) => row.pct > 0).length, down: stocks.filter((row) => row.pct < 0).length,
       risks: risksOf(line, date, stocks),
       note: [late.length ? `資料日期 ${date}。${late.join("、")}${pending ? "還在讀取，目前數字先不含這部分。" : "這次沒抓到，稍後會再試。"}` : "", growing ? `上櫃行情與法人從 12/22 起每天累積，目前 ${otcDays} 天；滿 6 天後才有上櫃的近 5 日漲跌。` : ""].join(""),
@@ -1083,7 +1083,7 @@
     const group = C.peerGroup(code);
     if (!group) return null;
     const by = new Map(rows.map((row) => [row.code, row]));
-    const shape = (row) => ({ code: row.code, name: row.name, pe: row.pe, pb: row.pb, yoy: row.yoy, cum: row.cumYoy, gm: grossMargin(row.code), pct5: by.get(row.code)?.pct5, foreign5: by.get(row.code)?.inst5 === null ? null : by.get(row.code)?.foreign5, trust5: by.get(row.code)?.inst5 === null ? null : by.get(row.code)?.trust5 });
+    const shape = (row) => ({ code: row.code, name: row.name, pe: row.pe, pb: row.pb, yoy: row.yoy, cum: row.cumYoy, gm: grossMargin(row.code), change5: by.get(row.code)?.change5, pct5: by.get(row.code)?.pct5, foreign5: by.get(row.code)?.inst5 === null ? null : by.get(row.code)?.foreign5, trust5: by.get(row.code)?.inst5 === null ? null : by.get(row.code)?.trust5 });
     const node = C.view.chains.get(code).groups[group.options.find((item) => item.selected)?.index ?? 0];
     const margins = node.companies.map((company) => grossMargin(company.code)).filter(Number.isFinite);
     const me = group.rows.find((row) => row.code === code) || { code, name: by.get(code)?.name || code };

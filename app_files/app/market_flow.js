@@ -26,7 +26,9 @@
   function parseTwseQuotes(json) {
     return Object.fromEntries((pick(json, /每日收盤行情/)?.data || []).map((row) => {
       const sign = /green|-/.test(row[9]) ? -1 : 1;
-      return [row[0].trim(), { name: row[1].trim(), market: "上市", volume: num(row[2]), open: num(row[5]), high: num(row[6]), low: num(row[7]), value: num(row[4]), close: num(row[8]), change: num(row[10]) === null ? null : sign * num(row[10]) }];
+      // 「X」是不比價：除權息當天，或前一天沒有成交。欄位雖然寫 0.00，不能當成平盤
+      const change = /X/.test(row[9]) || num(row[10]) === null ? null : sign * num(row[10]);
+      return [row[0].trim(), { name: row[1].trim(), market: "上市", volume: num(row[2]), open: num(row[5]), high: num(row[6]), low: num(row[7]), value: num(row[4]), close: num(row[8]), change }];
     }));
   }
 
@@ -85,7 +87,7 @@
       const closes = new Map();
       (item?.timestamp || []).forEach((stamp, at) => { if (item.close?.[at] > 0) closes.set(zone.format(new Date(stamp * 1000)), item.close[at]); });
       const [before, last] = Array.from(closes).slice(-2);
-      if (last) found[item.symbol] = { price: last[1], pct: (last[1] / before[1] - 1) * 100, date: last[0] };
+      if (last) found[item.symbol] = { price: last[1], change: last[1] - before[1], pct: (last[1] / before[1] - 1) * 100, date: last[0] };
     });
     return found;
   }
@@ -93,7 +95,7 @@
   function parseUsRows(rows) {
     const list = (rows || []).filter((row) => row.Close > 0).sort((a, b) => a.date.localeCompare(b.date));
     const [before, last] = list.slice(-2);
-    return last ? { price: last.Close, pct: (last.Close / before.Close - 1) * 100, date: last.date } : null;
+    return last ? { price: last.Close, change: last.Close - before.Close, pct: (last.Close / before.Close - 1) * 100, date: last.date } : null;
   }
 
   // ADR 換算成台股一股的價格，和台股收盤比
@@ -140,7 +142,7 @@
   // Official sector indices 證交所類股指數：依市值加權，比自己平均個股更能代表產業走勢（只含上市）
   function parseSectorIndices(json) {
     return Object.fromEntries((pick(json, /價格指數\(臺灣證券交易所\)/)?.data || []).filter((row) => /類指數$/.test(row[0]))
-      .map((row) => [row[0].replace(/類指數$/, ""), { close: num(row[1]), pct: (/green/.test(row[2]) ? -1 : 1) * Math.abs(num(row[4]) || 0) }]));
+      .map((row) => { const sign = /green/.test(row[2]) ? -1 : 1; return [row[0].replace(/類指數$/, ""), { close: num(row[1]), change: num(row[3]) === null ? null : sign * Math.abs(num(row[3])), pct: sign * Math.abs(num(row[4]) || 0) }]; }));
   }
 
   const sectorKey = (industry) => industry.replace(/(工業|業)$/, "");
@@ -175,8 +177,8 @@
       const lots = marginLast && marginBase !== marginLast ? marginLast.margins[code] - marginBase.margins[code] : null;
       stocks.push({
         code, name: quote.name, market: quote.market, industry: fund ? "ETF" : (industries[code] || "未分類").replace(/^金融業$/, "金融保險業"), close: quote.close, value: quote.value || 0,
-        pct: previous > 0 && quote.change !== null ? quote.change / previous * 100 : null,
-        pct5: base?.quotes[code]?.close > 0 ? (quote.close / base.quotes[code].close - 1) * 100 : null,
+        change: quote.change, pct: previous > 0 && quote.change !== null ? quote.change / previous * 100 : null,
+        change5: base?.quotes[code]?.close > 0 ? quote.close - base.quotes[code].close : null, pct5: base?.quotes[code]?.close > 0 ? (quote.close / base.quotes[code].close - 1) * 100 : null,
         inst1: total(flows[flows.length - 1]), foreign1: flows[flows.length - 1]?.foreign ?? null, trust1: flows[flows.length - 1]?.trust ?? null, dealer1: flows[flows.length - 1]?.dealer ?? null, inst5: flows.some(Boolean) ? sum() : null, ...Object.fromEntries(["foreign", "trust", "dealer"].map((role) => [`${role}5`, flows.some(Boolean) ? sum(role) : null])),
         margin5: lots === null ? null : lots * 1000 * quote.close
       });
@@ -205,6 +207,7 @@
     const sum = (key) => (stocks.length && stocks.every((stock) => stock[key] === null) ? null : stocks.reduce((total, stock) => total + (stock[key] || 0), 0));
     const group = {
       name, count: stocks.length, value: sum("value"), basis: index ? "證交所類股指數" : "成員中位數",
+      change: index?.change ?? null, change5: index?.change5 ?? null, // 中位數沒有對應的點數，只有指數才有
       pct: index ? index.pct : middle(stocks.map((stock) => stock.pct)), pct5: index ? index.pct5 : middle(stocks.map((stock) => stock.pct5)),
       up: stocks.filter((stock) => stock.pct > 0).length, down: stocks.filter((stock) => stock.pct < 0).length,
       inst1: sum("inst1"), foreign1: sum("foreign1"), trust1: sum("trust1"), dealer1: sum("dealer1"), inst5: sum("inst5"), foreign5: sum("foreign5"), trust5: sum("trust5"), dealer5: sum("dealer5"), margin5: sum("margin5")
@@ -212,7 +215,8 @@
     return { ...group, state: describe(group) };
   }
 
-  function buildIndustries(stocks, sectorsNow = {}, sectorsBase = {}) {
+  // sectorsBefore：前一個交易日的指數；舊存檔沒有漲跌點數時，用兩天的收盤指數相減
+  function buildIndustries(stocks, sectorsNow = {}, sectorsBase = {}, sectorsBefore = {}) {
     const groups = new Map();
     stocks.filter((stock) => !SKIPPED.has(stock.industry)).forEach((stock) => {
       if (!groups.has(stock.industry)) groups.set(stock.industry, []);
@@ -221,7 +225,8 @@
     return Array.from(groups, ([name, members]) => {
       const now = sectorsNow[sectorKey(name)];
       const base = sectorsBase[sectorKey(name)];
-      return summarize(name, members, now && base ? { pct: now.pct, pct5: (now.close / base.close - 1) * 100 } : null);
+      const before = sectorsBefore[sectorKey(name)];
+      return summarize(name, members, now && base ? { change: now.change ?? (before ? now.close - before.close : null), change5: now.close - base.close, pct: now.pct, pct5: (now.close / base.close - 1) * 100 } : null);
     }).sort((x, y) => y.value - x.value);
   }
 

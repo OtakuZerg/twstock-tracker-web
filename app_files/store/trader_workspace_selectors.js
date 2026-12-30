@@ -74,6 +74,9 @@
       const quote = valueFromMap(input.quotes, holding.code);
       const price = finiteNumber(quote?.price);
       const pct = finiteNumber(quote?.pct);
+      const previousClose = finiteNumber(quote?.previousClose);
+      // 報價沒有附漲跌時，用同一筆報價的成交價減昨收
+      const change = finiteNumber(quote?.change) ?? (price !== null && previousClose !== null ? price - previousClose : null);
       return {
         code: stock.code,
         name: stock.name,
@@ -81,6 +84,7 @@
         selected: stock.code === selectedCode,
         quoteAvailable: price !== null,
         price,
+        change,
         pct
       };
     }).filter(Boolean);

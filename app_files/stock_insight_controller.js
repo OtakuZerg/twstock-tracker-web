@@ -664,7 +664,7 @@
   function rememberVerdict(model, grade) {
     if (isWeb()) return;
     const { verdict, label } = model.decision;
-    view.verdicts[model.code] = { ...(grade ? { grade } : view.verdicts[model.code]?.grade && { grade: view.verdicts[model.code].grade }), verdict, label, next: model.decision.watch[0] || "", at: Date.now(), close: model.technical.close, changePct: model.technical.changePct, pe: model.valuation.pe, dividendYield: model.dividends.yield };
+    view.verdicts[model.code] = { ...(grade ? { grade } : view.verdicts[model.code]?.grade && { grade: view.verdicts[model.code].grade }), verdict, label, next: model.decision.watch[0] || "", at: Date.now(), close: model.technical.close, change: model.technical.change, changePct: model.technical.changePct, pe: model.valuation.pe, dividendYield: model.dividends.yield };
     cacheSet("verdicts", view.verdicts);
   }
 
@@ -739,7 +739,7 @@
     const value = market.valuations[stock.code] || {};
     const revenue = market.revenues[stock.code] || {};
     const own = view.verdicts[stock.code]; // 官方表暫時抓不到時，用分析當時的數字
-    return { code: stock.code, name: close.name || revenue.name || stock.name || STOCK_MAP.get(stock.code)?.name || stock.code, close: close.close ?? own?.close, changePct: close.changePct ?? own?.changePct, pe: value.pe ?? own?.pe, dividendYield: value.dividendYield ?? own?.dividendYield, yoy: revenue.yoy, industry: revenue.industry, verdict: own };
+    return { code: stock.code, name: close.name || revenue.name || stock.name || STOCK_MAP.get(stock.code)?.name || stock.code, ...(Number.isFinite(close.close) ? { close: close.close, change: close.change, changePct: close.changePct } : { close: own?.close, change: own?.change, changePct: own?.changePct }), pe: value.pe ?? own?.pe, dividendYield: value.dividendYield ?? own?.dividendYield, yoy: revenue.yoy, industry: revenue.industry, verdict: own };
   }
 
   function watchSections() {

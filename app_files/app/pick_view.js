@@ -13,7 +13,8 @@
   const { esc, move, change } = globalThis.TwStockInsightRenderer;
   const { fmt, signed } = I;
   const ok = Number.isFinite;
-  const ui = { kind: "all", flow: "any", every: false, view: "", sort: "", all: false };
+  const Tags = globalThis.TwStockTags;
+  const ui = { kind: "all", flow: "any", every: false, tag: "", view: "", sort: "", all: false };
 
   const KINDS = [["all", "全部"], ["ai", "AI 股"], ["growth", "成長股"], ["defensive", "防禦股"]];
   const FLOWS = {
@@ -26,8 +27,10 @@
     both: { name: "外資、投信近 5 日都買", test: (flow) => flow.foreign.five?.sum > 0 && flow.trust.five?.sum > 0 }
   };
 
-  function choose(list, { kind, flow, every }) {
-    return list.filter((item) => (kind === "all" || item.kind.groups[kind] === true) && FLOWS[flow].test(item.flow) && (!every || item.kind.every === true));
+  function choose(list, { kind, flow, every, tag = "" }) {
+    const named = tag ? Tags.find(tag) : null;
+    const codes = named && new Set(Tags.codesOf(named));
+    return list.filter((item) => (!codes || codes.has(item.code)) && (kind === "all" || item.kind.groups[kind] === true) && FLOWS[flow].test(item.flow) && (!every || item.kind.every === true));
   }
 
   const last = (steps) => steps[steps.length - 1]?.pct ?? null;
@@ -114,7 +117,7 @@
     // 損益表齊了看金額；手機通常只有每股盈餘，就先看每股盈餘
     const amounts = picks.list.filter((item) => item.kind.growth.net.every !== null).length > picks.list.length / 2;
     const view = ui.view || (amounts ? "profit" : "eps");
-    const sort = ui.sort || (view === "flow" ? (/^t/.test(ui.flow) ? "t5" : "f20") : ui.kind === "all" && !ui.every ? "value" : view === "eps" ? "eps" : "ytd");
+    const sort = ui.sort || (view === "flow" ? (/^t/.test(ui.flow) ? "t5" : "f20") : ui.kind === "all" && !ui.every && !ui.tag ? "value" : view === "eps" ? "eps" : "ytd");
     const list = sorted(found, sort);
     const shown = ui.all ? list : list.slice(0, 60);
     return `<section class="lead"><h1>選股</h1><p>AI、成長、防禦分開看；一檔可以同時屬於兩種。外資看長期累積，投信看短期連買。</p>${gaps(picks)}</section>
@@ -125,6 +128,7 @@
           <details><summary>法人買超之後，股價有比較好嗎？用過去五年檢驗的結果</summary>
             <ul>${T.TESTED.rows.map(([name, result, text]) => `<li><b>${esc(name)}：${esc(result)}</b>。${esc(text)}</li>`).join("")}</ul>
             <p class="note">${esc(T.TESTED.note)}</p></details></div>
+        <div><label><b>概念股標籤</b> <select data-pick-tag style="height:44px;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px">${globalThis.TwStockTagView.options(ui.tag)}</select></label>${ui.tag ? ` <a href="${globalThis.TwStockTagView.href(ui.tag)}">比較「${esc(ui.tag)}」的各環節</a>` : ""}</div>
         <div><h3>獲利</h3><div class="seg"><button type="button" data-pick-every aria-pressed="${ui.every}">只看每年都成長</button></div></div>
       </section>
       <section><div class="bar"><h2>${found.length} 檔${found.length > shown.length ? `，先列 ${shown.length} 檔` : ""}</h2><div class="seg" role="group" aria-label="看什麼">${tab("view", "eps", "每股盈餘", view)}${tab("view", "profit", "淨利", view)}${tab("view", "flow", "買賣超", view)}</div></div>
@@ -146,6 +150,15 @@
     if (pickSort) ui.sort = pickSort;
     if ("pickEvery" in button.dataset) { ui.every = !ui.every; if (ui.every && ui.view === "flow") ui.view = ""; }
     ui.all = "pickAll" in button.dataset;
+    redraw();
+  });
+
+  globalThis.document?.addEventListener("change", (event) => {
+    if (!event.target.matches?.("[data-pick-tag]")) return;
+    ui.tag = event.target.value;
+    ui.sort = "";
+    ui.all = false;
+    event.target.blur();
     redraw();
   });
 

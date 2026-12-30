@@ -76,7 +76,7 @@
         <tbody>${rows.map((row) => `<tr class="quicklook-row${row.stale === true ? " is-stale" : ""}" data-quicklook-code="${escapeHtml(row.code)}" tabindex="0">
           <td class="quicklook-name"><strong>${escapeHtml(row.code)}</strong> <span>${escapeHtml(row.name)}</span></td>
           <td class="quicklook-num ${safeTone(row.tone)}">${escapeHtml(row.priceText)}</td>
-          <td class="quicklook-num ${safeTone(row.tone)}">${escapeHtml(row.pctText)}</td>
+          <td class="quicklook-num ${safeTone(row.tone)}">${escapeHtml(row.pctText)}${row.changeText ? `<small>${escapeHtml(row.changeText)}</small>` : ""}</td>
           <td class="quicklook-chip-cell"><div class="quicklook-chips">${(Array.isArray(row.chips) ? row.chips : []).map(renderQuickLookChip).join("")}</div></td>
         </tr>`).join("")}</tbody>
       </table></div>`;

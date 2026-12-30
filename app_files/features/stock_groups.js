@@ -177,24 +177,5 @@
     };
   }
 
-  /* ---------- Curated lists 整理好的名單 ---------- */
-
-  /*
-   * 別人整理的名單，附出處。items：[代號, 名單上寫的項目]；代號與名稱在 checked 那天和證交所、櫃買中心基本資料核對過。
-   * 圖上的市占含估計值、統計期間不同，不當成查證過的數字，所以這裡只留項目。
-   */
-  const LISTS = [{
-    name: "全球市占第一", checked: "2026-12-30", source: "口袋證券「口袋產業觀察：全球市占第一名」圖表", column: "第一名的項目",
-    note: "圖上的市占含估計值，各項統計期間也不同，還沒有逐項查證，所以這裡只列項目、不列數字。公司文件有寫市占的，在個股頁「客戶為什麼選它？」。",
-    items: [
-      ["5274", "伺服器管理晶片（BMC）"], ["2317", "GB200／GB300 機櫃出貨量"], ["2308", "資料中心電源"], ["2059", "AI 伺服器滑軌"],
-      ["7795", "中高階真空壓膜機"], ["7769", "AI 晶片終測分選機"],
-      ["2458", "筆電觸控板模組"], ["3362", "筆電鏡頭"], ["2385", "筆電鍵盤"], ["6679", "筆電 MEMS 麥克風"],
-      ["2330", "晶圓代工營收"], ["3105", "砷化鎵晶圓代工"], ["3711", "半導體委外封測"], ["3680", "EUV 光罩盒"],
-      ["2383", "高速無鹵銅箔基板"], ["2313", "高密度連接板（HDI）"], ["2356", "AI 伺服器 L6 主機板整合"], ["8255", "車用發電機整流二極體出貨量"],
-      ["2395", "工業電腦"], ["2357", "OLED 電腦顯示器出貨量"], ["2454", "智慧型手機處理器出貨量"], ["2344", "512Mb 以上 NOR Flash"]
-    ]
-  }];
-
-  globalScope.TwStockGroups = { FIRST_YEAR, LISTS, RULES, SOURCES: { MOPS, OPEN, FINMIND, TWSE }, DEFENSIVE, DEFENSIVE_CODES, latestPeriod, parseEps, epsDate, epsPeriods, yearly, steps, growth, stability, classify };
+  globalScope.TwStockGroups = { FIRST_YEAR, RULES, SOURCES: { MOPS, OPEN, FINMIND, TWSE }, DEFENSIVE, DEFENSIVE_CODES, latestPeriod, parseEps, epsDate, epsPeriods, yearly, steps, growth, stability, classify };
 })(typeof globalThis !== "undefined" ? globalThis : self);

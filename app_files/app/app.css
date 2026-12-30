@@ -32,7 +32,7 @@ button{cursor:pointer}
 .find{flex:1 1 220px;position:relative;max-width:420px;margin-left:auto}
 .find input{width:100%;height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
 .find ul{position:absolute;inset:48px 0 auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:4px;list-style:none;box-shadow:0 8px 24px #0003}
-.find li a{display:flex;justify-content:space-between;padding:10px;border-radius:6px;color:inherit;text-decoration:none}.find li a:hover,.find li a:focus{background:var(--soft)}
+.find li a{display:flex;justify-content:space-between;gap:12px;padding:10px;border-radius:6px;color:inherit;text-decoration:none}.find li a:hover,.find li a:focus{background:var(--soft)}
 main{max-width:1240px;margin:auto;padding:24px 20px 72px;display:grid;gap:36px}
 .release{max-width:1240px;margin:auto;padding:8px 20px 0;font-size:14px;color:var(--muted)}.release strong,.release time{color:var(--ink);font-weight:700;white-space:nowrap}.release span{display:block;color:var(--pending);font-weight:600}
 .fresh{max-width:1240px;margin:auto;padding:8px 20px 0;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted)}
@@ -54,12 +54,19 @@ th,td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);text-align:ri
 th:first-child,td:first-child{text-align:left}thead th{font-size:14px;font-weight:500;color:var(--muted)}
 td.text,th.text{text-align:left}td.wrap{white-space:normal;min-width:220px}td.item{white-space:normal;min-width:7.5em}
 td small,th small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+td :is(.up,.down) small{color:inherit}.fit td.text{white-space:normal}.fit td.text :is(a,small){white-space:nowrap}.fit td.text small{display:inline}
 td a,th a{color:var(--accent);font-weight:600;text-underline-offset:3px}
 thead button{background:none;border:0;padding:4px 0;color:inherit}thead [aria-sort] button{color:var(--ink);font-weight:700}
 tbody tr:hover{background:var(--soft)}
 .scroll tbody th,.scroll thead th:first-child{position:sticky;left:0;background:var(--bg)}
 .badge{display:inline-block;padding:3px 10px;border-radius:6px;font-weight:700;font-size:14px;background:var(--soft);white-space:nowrap}
 .badge.study{background:var(--accent);color:var(--on-accent)}.badge.avoid{background:var(--ink);color:var(--bg)}
+.tagline{display:grid;gap:8px}.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tags a{display:inline-flex;flex-wrap:wrap;gap:0 6px;align-items:baseline;min-height:36px;padding:6px 12px;border-radius:8px;background:var(--soft);color:var(--ink);text-decoration:none;font-size:14px;line-height:1.45}
+.tags a:hover{outline:2px solid var(--accent)}.tags b{color:var(--accent);font-weight:700}.tags span{color:var(--muted)}
+@media (max-width:700px){.tags a:not(:first-child) span{display:none}}
+.tagline ul{padding-left:20px;margin:8px 0}.tagline li small{display:block;color:var(--muted)}
+.tagpick{display:grid;gap:12px}.tagpick h4{margin:10px 0 6px;font-size:14px;color:var(--muted);font-weight:600}
 .stock-head{display:flex;flex-wrap:wrap;gap:12px 40px;align-items:end;justify-content:space-between}
 .price{font-size:32px;font-weight:700;line-height:1.1}.price small{font-size:16px;margin-left:8px}
 .sum{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;background:var(--soft);border-radius:10px;padding:16px 20px;align-items:start}

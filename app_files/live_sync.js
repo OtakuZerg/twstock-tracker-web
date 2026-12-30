@@ -737,6 +737,7 @@
         name: stock.name || "",
         priceText: quote ? formatNumber(quote.price, 2) : "—",
         pctText: pct === null ? "—" : formatPct(pct),
+        changeText: pct === null ? "" : formatChangeValue(quoteChangeValue(quote)),
         tone: isToday ? toneOf(pct) : "flat",
         stale: !isToday,
         chips: holdingChips(stock.code, quote, info, today)
@@ -820,7 +821,7 @@
       return { up: [], down: [], note: "", emptyText: `自選股池今日報價不足（${rows.length} 檔）；盤中直連每 10 分鐘補一輪，盤後以官方收盤快照更新。` };
     }
     const sorted = [...rows].sort((a, b) => toNumber(b.pct) - toNumber(a.pct));
-    const item = (quote) => ({ code: quote.code, name: STOCK_MAP.get(quote.code)?.name || quote.name || "", pctText: formatPct(quote.pct), tone: toneOf(quote.pct) });
+    const item = (quote) => ({ code: quote.code, name: STOCK_MAP.get(quote.code)?.name || quote.name || "", pctText: formatQuoteMove(quote), tone: toneOf(quote.pct) });
     return {
       up: sorted.slice(0, 5).map(item),
       down: sorted.slice(-5).reverse().map(item),

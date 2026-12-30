@@ -1,10 +1,10 @@
 {
   "schemaVersion": 2,
-  "appVersion": "26.17",
+  "appVersion": "26.19",
   "releaseDate": "2026-12-30",
   "mode": "github-pages-pwa",
   "profile": "public-pages-hardened-v3",
-  "builtAt": "2026-12-30T15:16:07.227Z",
+  "builtAt": "2026-12-30T16:07:15.988Z",
   "sourceDataAsOf": {
     "state": "2026-05-12T16:00:29.175Z",
     "research": "2026-06-24T14:02:15+08:00",
@@ -14,25 +14,25 @@
     {
       "id": "market",
       "path": "data/live_market.json",
-      "sha256": "15d3c2ecfdcb7f25d9a7ba5acf5fc71c3caaa1741df2f9f75fcb7decbe5baeb7",
+      "sha256": "9376d26206a4930c3b6e8f6c0ca776a4a9f731bb906683d4c18eb89e8fa673a6",
       "asOf": null
     },
     {
       "id": "after-close",
       "path": "data/live_market.json",
-      "sha256": "15d3c2ecfdcb7f25d9a7ba5acf5fc71c3caaa1741df2f9f75fcb7decbe5baeb7",
+      "sha256": "9376d26206a4930c3b6e8f6c0ca776a4a9f731bb906683d4c18eb89e8fa673a6",
       "asOf": "2026-05-12"
     },
     {
       "id": "state-core",
       "path": "data/state_core.json",
-      "sha256": "1da014e0e188af55ce481cd56ee9094ee70bcd04e4995d85e7ebf4636bc85431",
+      "sha256": "5e48ef89ec55c2725cb23e2ce1b70a5bf12f0133b24f50dde3b2b5642b1111fe",
       "asOf": "2026-05-12T16:00:29.175Z"
     },
     {
       "id": "state-bootstrap",
       "path": "data/state_bootstrap.json",
-      "sha256": "2ee3536694ceff64ddfe46d521ad399228f1d0537ea83e8404a56dc03af721e9",
+      "sha256": "d21f5f3c5463e43ce0532210d2bd34b2d40b995ee6a5393e3732a4c834f3467b",
       "asOf": "2026-05-12T16:00:29.175Z"
     },
     {
