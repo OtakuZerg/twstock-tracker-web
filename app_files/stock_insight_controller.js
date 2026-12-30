@@ -532,7 +532,7 @@
     const web = isWeb() ? snapshotBundle(code) : null;
     const webValue = web ? state.valuations?.[code] : null;
     const model = I.buildModel({
-      code, name: market.closes[code]?.name || market.revenues[code]?.name || known?.name || personalName(code) || code,
+      code, name: market.closes[code]?.name || market.revenues[code]?.name || known?.name || personalName(code) || globalThis.TwStockTags?.NAMES[code] || code, // 興櫃不在每日行情表，名稱用標籤清單的
       industry: market.revenues[code]?.industry || known?.officialIndustry || "", market: market.closes[code]?.market || market.revenues[code]?.market || known?.market || "",
       prices: web ? web.prices : rows("prices"), adjustments: parts.prices?.adjustments,
       financials: rows("financials"), cashflows: rows("cashflows"), balances: rows("balances"), revenues: rows("revenues"),

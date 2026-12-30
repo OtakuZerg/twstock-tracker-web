@@ -104,6 +104,16 @@
     return undefined;
   }
 
+  // 選單的「族群」：先看自己的清單，沒有就看第一個官方產業；產業分類比行情晚到，先說明，到了會自己重畫
+  function showFirstGroup() {
+    const first = data.mine[0] || data.industries[0];
+    if (first) return showGroup(data.mine[0] ? "mine" : "industry", first.name);
+    mark("#groups");
+    draw.run = () => {};
+    main.innerHTML = '<h1>族群</h1><p role="status">產業分類還在讀取，讀到會自己更新。也可以先看<a href="#tags">概念股標籤</a>。</p>';
+    return undefined;
+  }
+
   // 全部標籤放在一起比較，見 tag_view.js
   function showTags() {
     mark("#groups");
@@ -149,7 +159,7 @@
     source.watch?.([code]);
     // 先用手上已有的全市場資料畫出標題，完整資料到了再補，不讓畫面空等
     main.innerHTML = `<section class="stock-head"><div><p class="muted">${row ? `${row.code}　${row.market}　${row.industry}` : ""}</p><h1></h1></div></section><p class="muted" role="status">讀取中</p>`;
-    main.querySelector("h1").textContent = row?.name || code;
+    main.querySelector("h1").textContent = row?.name || Tags.NAMES[code] || code;
     ui.open.clear();
     let queued = 0;
     const show = (item) => {
@@ -214,7 +224,7 @@
     else if (kind === "compare" && source.compare) showCompare(second, rest[0]);
     else if (kind === "group") showGroup(second, rest.join("-"));
     else if (kind === "tags") showTags();
-    else if (kind === "groups") (data.mine[0] ? showGroup("mine", data.mine[0].name) : showGroup("industry", data.industries[0].name));
+    else if (kind === "groups") showFirstGroup();
     else if (kind === "chains" || kind === "chain") showChain(second, rest.join("-"));
     else if (kind === "method") { mark("#method"); main.innerHTML = globalThis.TwStockMethodView.page(); globalThis.TwStockMethodView.bind(main); draw.run = () => {}; }
     else if (kind === "tools") { mark("#tools"); main.innerHTML = V.tools(source.live); draw.run = () => {}; }
@@ -230,8 +240,8 @@
   function suggest() {
     const text = input.value.trim();
     const hits = text ? Array.from(stocks.values()).filter((row) => row.code.startsWith(text) || row.name.includes(text)).sort((a, b) => b.value - a.value).slice(0, 8) : [];
-    // 股票在前，後面接對到的標籤與官方產業
-    const found = [...hits.map((row) => ({ hash: `#stock-${row.code}`, name: row.name, note: row.code })), ...TagView.suggest(text, data?.industries || [])];
+    // 股票在前（含沒有當日行情的興櫃），後面接對到的標籤與官方產業
+    const found = [...hits.map((row) => ({ hash: `#stock-${row.code}`, name: row.name, note: row.code })), ...TagView.unquoted(text, stocks), ...TagView.suggest(text, data?.industries || [])];
     list.hidden = !found.length;
     list.replaceChildren(...found.map((hit) => {
       const item = document.createElement("li");

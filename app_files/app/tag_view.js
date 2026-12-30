@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Tag views (v26.19)
+ * Tag views (v26.21)
  * 標籤的畫面：個股頁的標籤列、標籤頁的環節比較、全部標籤總覽、上方搜尋。
  * 資料只有一份，在 features/stock_tags.js；沒有上過任何一張圖的股票只有官方產業別，不替它猜題材。
  */
@@ -81,8 +81,15 @@
     return [...found, ...official].slice(0, limit);
   }
 
+  // 標籤裡有、但行情表沒有的股票（興櫃、停牌），用代號或名稱也找得到
+  function unquoted(text, stocks, limit = 3) {
+    const value = text.trim();
+    if (!value) return [];
+    return Object.entries(Tags.NAMES).filter(([code, name]) => !stocks.has(code) && (code.startsWith(value) || name.includes(value))).slice(0, limit).map(([code, name]) => ({ hash: `#stock-${code}`, name, note: code }));
+  }
+
   // 選股頁的篩選選單
   const options = (current) => `<option value="">不限</option>${areas().map((area) => `<optgroup label="${esc(area)}">${Tags.LISTS.filter((list) => list.area === area).map((list) => `<option${list.name === current ? " selected" : ""}>${esc(list.name)}</option>`).join("")}</optgroup>`).join("")}`;
 
-  globalThis.TwStockTagView = { href, stockTags, named, compare, sources, entry, overview, suggest, options };
+  globalThis.TwStockTagView = { href, stockTags, named, compare, sources, entry, overview, suggest, unquoted, options };
 })();
