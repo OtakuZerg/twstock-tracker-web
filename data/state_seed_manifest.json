@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
-  "version": "26.19",
-  "generatedAt": "2026-12-30T16:07:15.988Z",
+  "version": "26.20",
+  "generatedAt": "2026-12-30T16:14:19.250Z",
   "fallback": "data/state_core.json",
   "parts": [
     {
       "id": "bootstrap",
       "path": "data/state_bootstrap.json",
-      "sha256": "d21f5f3c5463e43ce0532210d2bd34b2d40b995ee6a5393e3732a4c834f3467b",
+      "sha256": "653ca4da3d88ec80b0c4a2ea76a2319b58f95849072989d467c3597766b2196d",
       "bytes": 47306,
       "schemaVersion": 2
     },

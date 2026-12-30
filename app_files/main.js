@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "26.19";
+const APP_VERSION = "26.20";
 const STORAGE_KEY = "tsmcTerafabStockRadarV1";
 const LOCAL_STORAGE_BACKUP_MODE = "compact-preferences-v1";
 const DEVICE_SNAPSHOT_KIND = "twstock-device-snapshot";
@@ -17198,21 +17198,12 @@ function deferStartupRefresh(key, label, runner, timeout = STARTUP_NETWORK_DEFER
 }
 
 async function loadPodcastSeedData() {
-  const failures = [];
-  for (const candidate of ["data/podcast_digest.json", "Podcast/index.json"]) {
-    try {
-      const digest = await fetchJson(bundledAssetUrl(candidate));
-      state.podcast = mergePodcastDigest(state.podcast, digest);
-      return;
-    } catch (error) {
-      failures.push({ candidate, error });
-    }
+  try {
+    const digest = await fetchJson(bundledAssetUrl("data/podcast_digest.json"));
+    state.podcast = mergePodcastDigest(state.podcast, digest);
+  } catch (error) {
+    console.warn("loadPodcastSeedData skipped: data/podcast_digest.json", error);
   }
-  const latest = failures[failures.length - 1];
-  console.warn(
-    `loadPodcastSeedData skipped: no bundled podcast seed found (${failures.map((item) => item.candidate).join(", ")})`,
-    latest ? latest.error : ""
-  );
 }
 
 async function loadYoutubeMarketLessonsSeedData() {
