@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Long-term method view (v26.9)
+ * Long-term method view (v26.9, v26.24)
  * 個股頁的「長線怎麼做」與心法頁。規則在 features/long_method.js，出處在 features/method_principles.js。
  */
 {
@@ -30,8 +30,8 @@
   const rule = (item) => `<li><b>${esc(item.text)}</b><p><span class="state" data-verdict="${esc(item.tested[0])}">${esc(P.VERDICT[item.tested[0]])}</span>${esc(item.tested[1])}</p><details><summary>出處：${esc(episodes(item.by))}</summary><ul>${item.by.map((by) => `<li>${source(by)}</li>`).join("")}</ul></details></li>`;
 
   const RULES = {
-    unknown: ["reason", "growth"], etf: ["index", "dip-index", "stay", "total-return", "overlap"], high: ["flowers", "accumulate", "batches"], trend: ["batches", "accumulate", "stay"], quarter: ["accumulate", "batches"],
-    year: ["growth", "no-knife", "three-reasons"], hot: ["hot", "batches", "size"], weak: ["no-knife", "growth", "wrong"], "": ["reason", "batches"]
+    unknown: ["reason", "growth"], etf: ["index", "dip-index", "stay", "total-return", "overlap", "cash-need"], high: ["flowers", "test-first", "accumulate", "winner"], trend: ["fair-price", "batches", "accumulate", "stay"], quarter: ["fair-price", "accumulate", "plan-batches"],
+    year: ["growth", "fair-price", "no-knife"], hot: ["hot", "consensus", "size"], weak: ["no-knife", "growth", "prune", "wrong"], "": ["reason", "batches"]
   };
 
   function analyse(item) {
@@ -76,9 +76,20 @@
   /* ---------- Method page 心法頁 ---------- */
 
   const HOLD = [["0050，跌破月線", 17.0, 4.2], ["0050，跌破季線", 16.7, 9.5], ["0050，跌破年線", 15.0, 11.2], ["台積電，跌破月線", 15.9, -5.8], ["台積電，跌破季線", 15.9, 1.8], ["台積電，跌破年線", 19.1, 8.9]];
-  const WAYS = [["一次買", 12.2, -36], ["分三個月，每月一次", 10.8, -34], ["等回到季線再買", 10.2, -34, "最多等半年"], ["越跌越買", 7.1, -27, "跌 10%、20% 各加一次"]];
+  const WAYS = [["一次買", 12.2, -36], ["分三個月，每月一次", 10.8, -34], ["等回到季線再買", 10.2, -34, "最多等半年"], ["漲了才加碼", 8.6, -22, "漲 10%、20% 各加一次"], ["越跌越買", 7.1, -27, "跌 10%、20% 各加一次"]];
+  const CUTS = [["一直抱著", 16.7, -34, ""], ["跌破月線三天，減半", 14.7, -26, "一年調整 15 次"], ["跌破季線三天，減半", 15.1, -24, "一年調整 7 次"], ["從高點跌 15%，減半", 11.1, -32, "創新高才補滿"]];
 
   const FALLS = [["所有日子", 9.2, 68, ""], ["離一年高點跌 15% 以上", 14.5, 79, "13 段"], ["離一年高點跌 20% 以上", 19.2, 83, "10 段"], ["離一年高點跌 30% 以上", 25.7, 85, "5 段"], ["跌破還在往上的年線", 6.9, 63, "16 段"], ["在往下的年線之下", 18.4, 85, "12 段"]];
+
+  /* 同一個人，不同時期的說法 */
+  const year = (by) => by.date.slice(0, 7).replace("-", "/");
+  const link = (by) => `<a href="${esc(by.url)}" target="_blank" rel="noopener noreferrer">EP${by.ep}</a>`;
+  function changes() {
+    const items = P.CHANGES.map((item) => `<details class="more"><summary>${esc(item.topic)}：${esc(item.title)}</summary><ul class="shifts">${item.steps.map(([text, by]) => `<li><time>${year(by)}</time><span>${esc(text)}<small>${link(by)} ${esc(by.at)}</small></span></li>`).join("")}</ul><p><b>長線怎麼用：</b>${esc(item.use)}</p></details>`);
+    return `<section id="changes"><h2>股癌：六年來，哪些說法變了</h2>
+        <p class="note">謝孟恭 2020 到 2026 年的說法，用我們的話重述，照時間排。「長線怎麼用」是我們的整理，不是他說的。</p>${items.join("")}
+        <h3>一直沒變的</h3><ul>${P.SAME.map(([text, list]) => `<li><b>${esc(text)}</b><br><small>${list.map((by) => `${by.date.slice(0, 4)} ${link(by)}`).join("、")}</small></li>`).join("")}</ul></section>`;
+  }
 
   function results({ show, group, verdict } = {}) {
     const matches = P.PRINCIPLES.filter((item) =>
@@ -112,21 +123,23 @@
   }
 
   function page() {
-    const all = P.PRINCIPLES.flatMap((item) => item.by);
+    const all = [...P.PRINCIPLES.flatMap((item) => item.by), ...P.CHANGES.flatMap((item) => item.steps.map(([, by]) => by)), ...P.SAME.flatMap(([, list]) => list)];
     const count = (show) => new Set(all.filter((by) => by.show === show).map((by) => by.ep)).size;
     const zones = Object.entries(M.ZONES).map(([, zone]) => [esc(zone.name), `${plus(zone.edge)} 點<small>${zone.range.map((value) => fmt(value, Math.abs(value) < 0.1 ? 2 : 1)).join(" 到 ")}</small>`, `${zone.win}%`, `${zone.drop}%`]);
     return `<section class="lead method-hero"><h1>長線心法與買賣價位</h1>
         <p>先看公司能否長期持有，再用技術線型看價格位置。個股頁會列出相關心法與風險。</p>
-        <p class="method-count"><span>${P.PRINCIPLES.length} 條心法</span><span>股癌 ${count("股癌")} 集</span><span>兆華與股惑仔 ${count("兆華與股惑仔")} 集</span></p>
-        <div class="seg"><a data-jump href="#evidence">看歷史回測</a><a data-jump href="#limits">資料與限制</a></div></section>
+        <p class="method-count"><span>${P.PRINCIPLES.length} 條心法</span><span>引用股癌 ${count("股癌")} 集</span><span>兆華與股惑仔 ${count("兆華與股惑仔")} 集</span></p>
+        <div class="seg"><a data-jump href="#changes">哪些說法變了</a><a data-jump href="#library">查心法</a><a data-jump href="#evidence">歷史回測</a><a data-jump href="#limits">資料與限制</a></div></section>
+      ${changes()}
       <section id="library"><h2>查心法</h2>
         <p class="note">股癌採第三方機器逐字稿，兆華與股惑仔採官方節目說明，觀點屬於當集來賓。展開出處可核對原文。跨節目的心法會保留雙方來源。</p>
         ${filters(all)}</section>
-      <section id="evidence"><a data-jump href="#library">回到心法篩選</a><h2>用台股歷史檢驗後，最重要的四件事</h2><ol class="steps">
+      <section id="evidence"><a data-jump href="#library">回到心法篩選</a><h2>用台股歷史檢驗後，最重要的五件事</h2><ol class="steps">
         <li><b>強勢股不必等拉回。</b>收盤創一年新高、還沒過熱的股票，之後一年平均比同期股票多 4.8 點，中途跌三成以上的也最少。</li>
-        <li><b>跌很多不等於便宜。</b>離一年高點跌三成以上的股票，之後一年平均少 4.6 點。比月線低 15% 時買進，2014 年以後沒有優勢；回到年線附近買，也沒有比平常好。跌破年線的股票，之後一年平均也落後。這幾項只看股價，還沒有加上「公司基本面好」這個條件。</li>
+        <li><b>跌很多不等於便宜。</b>離一年高點跌三成以上的股票，之後一年平均少 4.6 點。比月線低 15% 時買進，2014 年以後沒有優勢；回到年線附近買，也沒有比平常好。跌破年線的股票，之後一年平均也落後。這幾項只看股價；加上「公司基本面好」的檢驗，正在蒐集多年的月營收。</li>
         <li><b>長期部位不要用均線停損。</b>0050 和台積電照月線、季線或年線進出，年化報酬都比抱著低。</li>
-        <li><b>分批是為了少賠，不是為了多賺。</b>分三個月買，平均報酬略低，最差的情況也略輕。</li></ol></section>
+        <li><b>分批是為了少賠，不是為了多賺。</b>分三個月買，平均報酬略低，最差的情況也略輕。漲了才加碼也是這樣：賺得少，賠得也少。</li>
+        <li><b>大盤跌破月線就減碼，換到的是少跌。</b>0050 減一半的做法，最大跌幅從 34% 變成 26%，年化少 2 個百分點。個股則不要在大跌當下急著砍最弱的，之後 60 天它們反而常常反彈。</li></ol></section>
       <section><h2>買在哪個位置，一年後差多少</h2>
         <div class="scroll">${table(["買進時的位置", "比同期多", "賺錢", "中途跌三成"], [...zones, ["所有股票", `平均 ${plus(M.BASE.mean)}%`, `${M.BASE.win}%`, `${M.BASE.drop}%`]])}</div>
         <p class="note">漲得太急：比月線高 15% 或比年線高 50% 以上。弱勢：在年線之下，或離一年最高收盤跌三成以上。「中途跌三成」是一年內曾比買進價低三成以上。小字是 95% 信賴區間，跨過 0 代表分不出好壞。</p></section>
@@ -136,13 +149,17 @@
       <section><h2>抱著，還是跌破均線就賣</h2>
         ${table(["均線", "抱著，年化", "照均線，年化"], HOLD.map(([name, hold, sell]) => [esc(name), `${plus(hold)}%`, `${plus(sell)}%`]))}
         <p class="note">含息，並扣手續費和交易稅。0050 從 2009 年、台積電從 2000 年算起；均線要先累積天數，所以各列起算日不同。「照均線」是收盤跌破就賣、站回就買。這兩檔是事後看表現好的標的，不能套到走下坡的公司，所以抱著的前提是定期檢查基本面。</p></section>
+      <section><h2>大盤轉弱時，減一半部位</h2>
+        ${table(["0050 的做法", "年化", "最大跌幅"], CUTS.map(([name, mean, fall, how]) => [`${esc(name)}${how ? `<small>${esc(how)}</small>` : ""}`, `${plus(mean)}%`, `${fall}%`]))}
+        <p class="note">2009 年 4 月到 2026 年 12 月，含息，扣手續費和交易稅。「跌破三天」是連續三天收在均線下，站回就補滿。節目講的是減碼，這裡統一用減一半試算。</p></section>
       <section><h2>怎麼買，一年後差多少</h2>
         ${table(["買法", "平均", "最差的一成"], WAYS.map(([name, mean, low, how]) => [`${esc(name)}${how ? `<small>${esc(how)}</small>` : ""}`, `${plus(mean)}%`, `${plus(low)}%`]))}
-        <p class="note">「最差的一成」是一百次裡最差的十次，至少賠這麼多。「越跌越買」先買三分之一，跌 10% 和 20% 再各加三分之一。開始買的時候，股價在往上的年線之上。還沒買進的錢算現金，不計利息。</p></section>
+        <p class="note">「最差的一成」是一百次裡最差的十次，至少賠這麼多。「越跌越買」和「漲了才加碼」都先買三分之一，之後跌或漲到 10%、20% 再各加三分之一。開始買的時候，股價在往上的年線之上。還沒買進的錢算現金，不計利息。</p></section>
       <section id="limits"><h2>資料與限制</h2><ul>
         <li>回測用 1,095 檔目前上市的普通股，2000 年 1 月到 2026 年 12 月 24 日的 Yahoo 還原日線，只算近 60 日平均成交 5,000 萬元以上的日子，隔天收盤買進。已經下市的股票和上櫃股票不在裡面，結果會偏樂觀。</li>
         <li>同時檢驗很多條件時，有些差別只是巧合。校正以後仍站得住的是「創一年新高」比較好、「離高點跌三成以上」比較差；「弱勢」比較差，但剛好在邊緣；「季線附近」「年線附近」和「漲得太急」都分不出好壞。過去的統計不代表以後。</li>
-        <li>心法是重述，不是原話。股癌的段落來自第三方整理的機器逐字稿，時間是段落範圍；兆華與股惑仔來自官方節目說明，說明只有一兩句話，細節要點連結去聽；2021 年 6 月到 2022 年初的說明多半只有題目，沒有寫出做法，所以收得少。原節目都說明內容不是投資建議，這裡也不是。</li></ul></section>`;
+        <li>股癌目前整理了 ${P.COVERAGE.read} 集，每年 ${P.COVERAGE.each} 集，引用其中 ${count("股癌")} 集；來源共有 ${P.COVERAGE.total} 集，到 ${esc(P.COVERAGE.last)} 為止。其餘會陸續補上，結論可能再調整；之後的節目還沒有納入。</li>
+        <li>心法是重述，不是原話；引用的說法都回原集核對過。股癌的段落來自第三方整理的機器逐字稿，聽寫可能有錯，有標時間的寫時間，沒有的寫段落名稱；兆華與股惑仔來自官方節目說明，說明只有一兩句話，細節要點連結去聽；2021 年 6 月到 2022 年初的說明多半只有題目，沒有寫出做法，所以收得少。原節目都說明內容不是投資建議，這裡也不是。</li></ul></section>`;
   }
 
   globalThis.TwStockMethodView = { card, page, summary, bind, results, priceLadder };
