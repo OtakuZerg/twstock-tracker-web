@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "26.24";
+const APP_VERSION = "26.25";
 const STORAGE_KEY = "tsmcTerafabStockRadarV1";
 const LOCAL_STORAGE_BACKUP_MODE = "compact-preferences-v1";
 const DEVICE_SNAPSHOT_KIND = "twstock-device-snapshot";

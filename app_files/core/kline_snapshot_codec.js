@@ -2,13 +2,15 @@
   "use strict";
   const ENCODING = "ohlcv-provenance-v1";
   const META = ["source", "sourceTier", "fetchedAt", "fallbackUsed", "confidence", "sourceConflict"];
+  // Yahoo 的價格常帶十幾位小數，留 4 位就夠；日期和 asOf 相同時省略 asOf，decode 會補回來
+  const short = (value) => (typeof value === "number" && !Number.isInteger(value) ? Math.round(value * 1e4) / 1e4 : value);
   function encode(rows) {
     const provenance = [], indices = new Map();
     const data = (Array.isArray(rows) ? rows : []).map((row) => {
       const meta = Object.fromEntries(META.filter((key) => row[key] !== undefined).map((key) => [key, row[key]]));
       const key = JSON.stringify(meta);
       if (!indices.has(key)) { indices.set(key, provenance.length); provenance.push(meta); }
-      return [row.date, row.open, row.high, row.low, row.close, row.volume, row.turnover ?? null, indices.get(key), row.asOf || row.date];
+      return [row.date, ...[row.open, row.high, row.low, row.close, row.volume, row.turnover ?? null].map(short), indices.get(key), ...(row.asOf && row.asOf !== row.date ? [row.asOf] : [])];
     });
     return { encoding: ENCODING, provenance, rows: data };
   }

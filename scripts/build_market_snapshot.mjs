@@ -1394,6 +1394,17 @@ function sha256Json(value) {
   return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+// 超過網頁讀取上限時，先從最舊的日線刪起，不讓舊版工具的行情檔擋住整個網站部署
+function fitSnapshot(payload, limit) {
+  const fits = () => Buffer.byteLength(JSON.stringify(payload), "utf8") <= limit;
+  const records = payload.afterCloseSnapshot?.domains?.klines?.records || {};
+  for (const keep of [100, 80, 60]) {
+    if (fits()) return true;
+    for (const record of Object.values(records)) if (Array.isArray(record?.rows)) record.rows = record.rows.slice(-keep);
+  }
+  return fits();
+}
+
 async function buildSnapshot(args) {
   const generatedAt = new Date().toISOString();
   const fetchLog = [];
@@ -1443,7 +1454,7 @@ async function buildSnapshot(args) {
     afterCloseSnapshot: afterCloseResult.snapshot,
     fetchLog
   };
-  if (Buffer.byteLength(JSON.stringify(payload), "utf8") > MAX_RESPONSE_BYTES) {
+  if (!fitSnapshot(payload, MAX_RESPONSE_BYTES)) {
     throw new Error("Published snapshot exceeds the Web client's 8 MiB limit; previous artifact preserved");
   }
   writeJsonAtomic(args.output, payload);
@@ -1526,6 +1537,8 @@ function selfTest() {
       afterCloseSnapshot: { schemaVersion: 2, generatedAt: "2026-08-20T07:20:00.000Z", asOf: "2026-08-20", domains: { quotes: { count: 16, records: {} }, klines: { count: 16, records: {} }, institutional: { count: 16, records: {} }, margin: { count: 16, records: {} } } }
     }
   ]);
+  const large = { afterCloseSnapshot: { domains: { klines: { records: { 2330: { rows: Array.from({ length: 130 }, (_, index) => [index]) } } } } } };
+  const fitted = fitSnapshot(large, 520) && large.afterCloseSnapshot.domains.klines.records[2330].rows;
   const provenance = normalizedProvenance({ source: "TWSE STOCK_DAY_ALL", sourceKind: "official", sourceDate: "2026-08-21" }, { fetchedAt: "2026-08-21T07:10:00.000Z" });
   const checks = {
     yahoo: yahoo.value === 100 && Math.round(yahoo.pct * 100) === 204,
@@ -1543,6 +1556,7 @@ function selfTest() {
     afterCloseAsOf: afterCloseAsOf === "2026-08-21",
     misBatchFreshness: selectedQuote?.asOf === "2026-08-21" && selectedQuote?.price === 105,
     afterCloseFallbackSelection: selectedAfterClose?.asOf === "2026-08-20" && afterCloseSnapshotCoverage(selectedAfterClose) === 64,
+    sizeLimitTrimsOldest: fitted?.length === 80 && fitted.at(-1)[0] === 129 && fitSnapshot({ note: "x".repeat(99) }, 50) === false,
     provenanceV2: sourceCatalog().schemaVersion === 2 && sourceCatalog().validateProvenance(provenance).ok,
     fixedUrlRejects: false
   };
