@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * Long-term method view (v26.9, v26.24)
+ * Long-term method view (v26.9, v26.24, v26.26)
  * 個股頁的「長線怎麼做」與心法頁。規則在 features/long_method.js，出處在 features/method_principles.js。
  */
 {
@@ -30,8 +30,8 @@
   const rule = (item) => `<li><b>${esc(item.text)}</b><p><span class="state" data-verdict="${esc(item.tested[0])}">${esc(P.VERDICT[item.tested[0]])}</span>${esc(item.tested[1])}</p><details><summary>出處：${esc(episodes(item.by))}</summary><ul>${item.by.map((by) => `<li>${source(by)}</li>`).join("")}</ul></details></li>`;
 
   const RULES = {
-    unknown: ["reason", "growth"], etf: ["index", "dip-index", "stay", "total-return", "overlap", "cash-need"], high: ["flowers", "test-first", "accumulate", "winner"], trend: ["fair-price", "batches", "accumulate", "stay"], quarter: ["fair-price", "accumulate", "plan-batches"],
-    year: ["growth", "fair-price", "no-knife"], hot: ["hot", "consensus", "size"], weak: ["no-knife", "growth", "prune", "wrong"], "": ["reason", "batches"]
+    unknown: ["reason", "growth", "proof"], etf: ["index", "dip-index", "stay", "total-return", "overlap", "cash-need"], high: ["flowers", "test-first", "accumulate", "winner"], trend: ["fair-price", "batches", "accumulate", "stay"], quarter: ["quarter-dip", "fair-price", "plan-batches"], sink: ["quarter-dip", "no-knife", "growth"],
+    year: ["growth", "fair-price", "no-knife"], hot: ["hot", "consensus", "calm-day", "size"], weak: ["no-knife", "growth", "which-fall", "wrong"], "": ["reason", "batches"]
   };
 
   function analyse(item) {
@@ -134,9 +134,10 @@
       <section id="library"><h2>查心法</h2>
         <p class="note">股癌採第三方機器逐字稿，兆華與股惑仔採官方節目說明，觀點屬於當集來賓。展開出處可核對原文。跨節目的心法會保留雙方來源。</p>
         ${filters(all)}</section>
-      <section id="evidence"><a data-jump href="#library">回到心法篩選</a><h2>用台股歷史檢驗後，最重要的五件事</h2><ol class="steps">
+      <section id="evidence"><a data-jump href="#library">回到心法篩選</a><h2>用台股歷史檢驗後，最重要的六件事</h2><ol class="steps">
         <li><b>強勢股不必等拉回。</b>收盤創一年新高、還沒過熱的股票，之後一年平均比同期股票多 4.8 點，中途跌三成以上的也最少。</li>
-        <li><b>跌很多不等於便宜。</b>離一年高點跌三成以上的股票，之後一年平均少 4.6 點。比月線低 15% 時買進，2014 年以後沒有優勢；回到年線附近買，也沒有比平常好。跌破年線的股票，之後一年平均也落後。這幾項只看股價；加上「公司基本面好」的檢驗，正在蒐集多年的月營收。</li>
+        <li><b>跌很多不等於便宜。</b>離一年高點跌三成以上的股票，之後一年平均少 4.6 點。比月線低 15% 時買進，2014 年以後沒有優勢；回到年線附近買，也沒有比平常好。跌破年線的股票，之後一年平均也落後。</li>
+        <li><b>拉回季線，先看季線的方向。</b>季線還在往上時買，一年後和同期股票差不多，可以當分批的位置；季線往下時買，平均少 3.4 點。這幾項只看股價；加上「公司基本面好」以後會不會不同，還沒檢驗。</li>
         <li><b>長期部位不要用均線停損。</b>0050 和台積電照月線、季線或年線進出，年化報酬都比抱著低。</li>
         <li><b>分批是為了少賠，不是為了多賺。</b>分三個月買，平均報酬略低，最差的情況也略輕。漲了才加碼也是這樣：賺得少，賠得也少。</li>
         <li><b>大盤跌破月線就減碼，換到的是少跌。</b>0050 減一半的做法，最大跌幅從 34% 變成 26%，年化少 2 個百分點。個股則不要在大跌當下急著砍最弱的，之後 60 天它們反而常常反彈。</li></ol></section>
@@ -157,8 +158,8 @@
         <p class="note">「最差的一成」是一百次裡最差的十次，至少賠這麼多。「越跌越買」和「漲了才加碼」都先買三分之一，之後跌或漲到 10%、20% 再各加三分之一。開始買的時候，股價在往上的年線之上。還沒買進的錢算現金，不計利息。</p></section>
       <section id="limits"><h2>資料與限制</h2><ul>
         <li>回測用 1,095 檔目前上市的普通股，2000 年 1 月到 2026 年 12 月 24 日的 Yahoo 還原日線，只算近 60 日平均成交 5,000 萬元以上的日子，隔天收盤買進。已經下市的股票和上櫃股票不在裡面，結果會偏樂觀。</li>
-        <li>同時檢驗很多條件時，有些差別只是巧合。校正以後仍站得住的是「創一年新高」比較好、「離高點跌三成以上」比較差；「弱勢」比較差，但剛好在邊緣；「季線附近」「年線附近」和「漲得太急」都分不出好壞。過去的統計不代表以後。</li>
-        <li>股癌目前整理了 ${P.COVERAGE.read} 集，每年 ${P.COVERAGE.each} 集，引用其中 ${count("股癌")} 集；來源共有 ${P.COVERAGE.total} 集，到 ${esc(P.COVERAGE.last)} 為止。其餘會陸續補上，結論可能再調整；之後的節目還沒有納入。</li>
+        <li>同時檢驗很多條件時，有些差別只是巧合。校正以後仍站得住的是「創一年新高」比較好、「離高點跌三成以上」比較差；「弱勢」比較差，但剛好在邊緣；「季線附近，季線往下」也比較差，不過這個分法是看過第一次結果後才拆開的；「季線往上」「年線附近」和「漲得太急」都分不出好壞。過去的統計不代表以後。</li>
+        <li>股癌從 EP1 到 EP${P.COVERAGE.total}（${esc(P.COVERAGE.last)}）${P.COVERAGE.read === P.COVERAGE.total ? "每一集都看過重點" : `看過 ${P.COVERAGE.read} 集的重點`}，引用其中 ${count("股癌")} 集，引用的每一條再回原集核對。之後的節目還沒有納入。</li>
         <li>心法是重述，不是原話；引用的說法都回原集核對過。股癌的段落來自第三方整理的機器逐字稿，聽寫可能有錯，有標時間的寫時間，沒有的寫段落名稱；兆華與股惑仔來自官方節目說明，說明只有一兩句話，細節要點連結去聽；2021 年 6 月到 2022 年初的說明多半只有題目，沒有寫出做法，所以收得少。原節目都說明內容不是投資建議，這裡也不是。</li></ul></section>`;
   }
 

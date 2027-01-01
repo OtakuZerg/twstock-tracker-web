@@ -11,13 +11,14 @@
   const HOT_YEAR = 50; // 年線乖離 %
   const FALLEN = 30; // 離一年高點跌幅 %
 
-  // 數字來自 scripts/backtest_long_method.py（說明見 docs/long_term_method.md）。上市普通股 2001-01 至 2026-12，近 60 日平均日成交 5,000 萬元以上；隔天收盤買進、抱 240 個交易日。
+  // 數字來自 scripts/backtest_long_method.py，季線往上和往下分開算的來自 backtest_gooaye_rules.py（說明見 docs/long_term_method.md）。上市普通股 2001-01 至 2026-12，近 60 日平均日成交 5,000 萬元以上；隔天收盤買進、抱 240 個交易日。
   // edge＝比同一天所有股票的平均多幾個百分點，range＝95% 信賴區間；drop＝一年內曾比買進價低三成以上的比例。
   const BASE = { mean: 14.5, win: 53, drop: 30 };
   const ZONES = {
     high: { name: "強勢：收盤創一年新高", edge: 4.8, range: [1.9, 7.7], win: 60, drop: 18 },
     trend: { name: "季線之上", edge: 1.5, range: [-0.4, 3.2], win: 54, drop: 26 },
-    quarter: { name: "回到季線附近或以下", edge: -1.6, range: [-3.8, 0.1], win: 51, drop: 27 },
+    quarter: { name: "回到季線附近或以下，季線往上", edge: -0.7, range: [-2.9, 1.2], win: 52, drop: 26 },
+    sink: { name: "回到季線附近或以下，季線往下", edge: -3.4, range: [-5.8, -1.4], win: 48, drop: 30 },
     year: { name: "回到年線附近", edge: -1.1, range: [-2.9, 0.7], win: 56, drop: 23 },
     hot: { name: "漲得太急", edge: -0.2, range: [-6.3, 5.2], win: 44, drop: 44 },
     weak: { name: "股價弱勢", edge: -2.5, range: [-4.6, -0.3], win: 56, drop: 32 }
@@ -35,12 +36,13 @@
     const [month, quarter, year] = [20, 60, 240].map((days) => line(days));
     const top = Math.max(...closes.slice(-240));
     const falling = closes.length >= 260 ? year <= line(240, 20) : null;
+    const sinking = quarter <= line(60, 20);
     const id = close < year || close <= top * (1 - FALLEN / 100) ? "weak"
       : pct(close, month) >= HOT_MONTH || pct(close, year) >= HOT_YEAR ? "hot"
         : close >= top ? "high"
           : pct(close, year) <= 3 ? "year"
-            : pct(close, quarter) <= 2 ? "quarter" : "trend";
-    return { id, close, price: price > 0 ? price : close, month, quarter, year, top, falling, fallen: top * (1 - FALLEN / 100), hot: Math.min(month * (1 + HOT_MONTH / 100), year * (1 + HOT_YEAR / 100)), days: closes.length };
+            : pct(close, quarter) <= 2 ? (sinking ? "sink" : "quarter") : "trend";
+    return { id, close, price: price > 0 ? price : close, month, quarter, year, top, falling, sinking, fallen: top * (1 - FALLEN / 100), hot: Math.min(month * (1 + HOT_MONTH / 100), year * (1 + HOT_YEAR / 100)), days: closes.length };
   }
 
   /* ---------- Company 能不能長抱 ---------- */
@@ -57,7 +59,8 @@
   const PLACE = {
     high: "股價創一年新高、還沒過熱，是回測裡表現最好的位置，可以分批，不必等拉回。",
     trend: "股價在季線之上，照原本的步調分批就好。",
-    quarter: "股價回到季線附近，和平常差不多，不算便宜，也不用特別等這裡。",
+    quarter: "股價回到季線附近，季線還在往上。和平常差不多，不算便宜，可以當分批的其中一次。",
+    sink: "股價回到季線附近或以下，季線也在往下。過去買在這裡，一年後平均落後同期股票，先不急著加碼。",
     year: "股價回到年線附近。這裡不是便宜的保證，先確認基本面沒變，再決定要不要分批。",
     hot: "股價漲得太急。平均報酬沒有比較差，但一年內曾跌三成以上的占 44%，一次只適合小量。",
     weak: "股價弱勢，先不往下攤平，等站回年線再看。"
@@ -81,7 +84,7 @@
     const rows = [
       ["hot", "過熱價", place.hot, "高於這裡只適合小量，不一次買滿"],
       ["top", "一年最高收盤", place.top, place.top > place.hot ? "目前比過熱價還高，站上時也算漲得太急" : "收盤站上而且沒過熱，是回測最好的位置"],
-      ["quarter", "季線", place.quarter, "回到這裡和平常差不多，可以當分批的其中一次"],
+      ["quarter", "季線", place.quarter, place.sinking ? "季線還在往下，回到這裡先不急著買" : "季線還在往上，回到這裡可以當分批的其中一次"],
       ["year", "年線", place.year, place.price < place.year ? "已經跌破，先不加碼，回頭檢查買進理由；站回來再看" : place.falling ? "年線還在往下，還沒確認轉強" : "跌破時先停止加碼，回頭檢查買進理由"],
       ["fallen", "一年高點跌三成", place.fallen, "低於這裡算弱勢，不往下攤平"]
     ].map(([id, name, price, meaning]) => ({ id, name, price, meaning: levelsOnly ? "" : meaning, distance: pct(price, place.price) }));
