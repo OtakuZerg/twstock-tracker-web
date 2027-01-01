@@ -112,7 +112,7 @@
   const phoneSteps = () => `<section class="edit"><h2>在手機打開</h2><p><a href="${SITE}">${SITE.replace("https://", "")}</a></p>
       <p>iPhone 用 Safari 打開後，按分享鈕選「加入主畫面」，再從主畫面打開。</p><p>${button("site", "複製網址", true)} <span id="siteCopied" role="status"></span></p></section>`;
 
-  const holdingsForm = (codes) => `<section><form class="edit" id="holdingsForm"><h2>直接改持股</h2><label>股票代號，用空格或逗號隔開<textarea name="codes" rows="3" autocomplete="off">${esc(codes.join(" "))}</textarea></label><p><button type="submit">儲存持股</button> <span role="status" id="holdingsStatus"></span></p></form></section>`;
+  const listsBlock = () => { const { MINE } = globalThis.TwStockOwnLists; return `<section class="edit"><h2>改持股及觀察名單</h2><p>在「族群」頁的<a href="#group-mine-${encodeURIComponent(MINE)}">${MINE}</a>直接貼上代號。</p></section>`; };
 
   async function render() {
     nav.querySelectorAll("a").forEach((item) => (item === link ? item.setAttribute("aria-current", "page") : item.removeAttribute("aria-current")));
@@ -122,7 +122,7 @@
     if (location.hash !== "#device") return;
     const relay = relayBlock(data.relay, web?.status());
     main.innerHTML = web
-      ? `<section class="lead"><h1>設定</h1></section>${installBlock()}${takeIn()}${holdingsForm(data.holdings)}${relay}${feedBlock(manifest)}${takeOut(packed)}`
+      ? `<section class="lead"><h1>設定</h1></section>${installBlock()}${takeIn()}${listsBlock()}${relay}${feedBlock(manifest)}${takeOut(packed)}`
       : `<section class="lead"><h1>在手機上用</h1></section>${phoneSteps()}${takeOut(packed)}${relay}${takeIn()}`;
     document.querySelector("#view").scrollTop = 0; // 手機捲動的是 #view，寬螢幕是整頁
     scrollTo(0, 0);
@@ -195,13 +195,6 @@
     if (event.target.id === "deviceText" && event.target.value.trim()) preview(event.target.value);
   });
   main.addEventListener("submit", async (event) => {
-    if (event.target.id === "holdingsForm") {
-      const codes = Array.from(new Set(event.target.elements.codes.value.toUpperCase().split(/[\s,，、;；]+/).filter((code) => /^\d{4,6}[A-Z]?$/.test(code))));
-      await store.set({ [S.LEGACY_KEY]: { holdings: codes.map((code) => ({ code })) } });
-      if (!codes.length) await cache.set("insight:v1:flow:holdings", []);
-      say("holdingsStatus", `已存 ${codes.length} 檔。`);
-      reload();
-    }
     if (event.target.id !== "relayForm") return;
     const url = event.target.elements.url.value.trim();
     const saved = (await local()).relay;

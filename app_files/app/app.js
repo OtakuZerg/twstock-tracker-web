@@ -26,8 +26,13 @@
     else waiting = setTimeout(() => whenStill(run), 150);
   }
 
-  // 重畫前記住位置，重畫後還原：以畫面上最近的標題對齊，上面多出一段內容也不會跳走；表格左右滑到哪也留著
+  // 展開的段落：重畫前後段落數一樣才還原，內容換了就不猜
+  const folds = () => Array.from(main.querySelectorAll("details"), (node) => node.open);
+  const unfold = (saved) => { const nodes = main.querySelectorAll("details"); if (saved?.length === nodes.length) nodes.forEach((node, index) => { if (node.open !== saved[index]) node.open = saved[index]; }); };
+
+  // 重畫前記住位置，重畫後還原：以畫面上最近的標題對齊，上面多出一段內容也不會跳走；展開的段落、表格左右滑到哪也留著
   function holdPlace() {
+    const opened = folds();
     const box = scroller();
     const place = box.scrollTop;
     const topOf = (node) => node.getBoundingClientRect().top;
@@ -35,6 +40,7 @@
     const mark = heading && { text: heading.textContent, top: topOf(heading) };
     const sides = Array.from(main.querySelectorAll(TABLES), (node) => node.scrollLeft);
     return () => {
+      unfold(opened);
       box.scrollTop = place;
       const same = place > 0 && mark && Array.from(main.querySelectorAll("h2")).find((node) => node.textContent === mark.text);
       if (same) box.scrollTop += topOf(same) - mark.top;
@@ -46,11 +52,67 @@
   const P = globalThis.TwStockTradePlan;
   const Tags = globalThis.TwStockTags;
   const TagView = globalThis.TwStockTagView;
-  const ui = { days: 120, metric: "foreign5", sort: "", open: new Set() };
+  const Insight = globalThis.TwStockInsight;
+  const Own = globalThis.TwStockOwnLists;
+  const ui = { days: 120, metric: "foreign5", sort: "", notice: "", open: new Set() };
   let data = null;
   let stocks = new Map();
   let turn = 0;
   let screen = "";
+
+  /* ---------- Back 返回上一頁 ---------- */
+
+  /*
+   * 每一頁記住離開時的位置、排序和展開的段落，按「返回」或瀏覽器的上一頁都回到同一個地方。
+   * at：現在是第幾頁，寫在瀏覽器的歷史紀錄裡；places 放在 sessionStorage，關掉分頁就沒有了。
+   */
+  const PLACES = "twstock-places";
+  const backButton = document.querySelector("#back");
+  let at = Number.isInteger(history.state?.at) ? history.state.at : 0;
+  let places = [];
+  try { places = JSON.parse(sessionStorage.getItem(PLACES)) || []; } catch (_) { places = []; }
+  let aim = null; // 返回後要回到的位置；內容還沒長出來就先記著，使用者一動手就取消
+  history.scrollRestoration = "manual";
+  history.replaceState({ at }, "");
+
+  function leave() {
+    const shown = Array.from(main.querySelectorAll("[data-insight-section]")).filter((node) => node.open).map((node) => node.dataset.insightSection);
+    places[at] = { top: scroller().scrollTop, sides: Array.from(main.querySelectorAll(TABLES), (node) => node.scrollLeft), folds: folds(), open: shown, title: main.querySelector("h1")?.textContent || "", ui: { sort: ui.sort, all: ui.all, more: ui.more } };
+  }
+
+  // 這時畫面還是上一頁的內容，先記下來，再分辨是往回走還是打開新的一頁
+  function turnPage() {
+    leave();
+    const known = Number.isInteger(history.state?.at);
+    if (known) at = history.state.at;
+    else { at += 1; places.length = at; history.replaceState({ at }, ""); }
+    aim = known && places[at] ? { ...places[at], until: Date.now() + 10000 } : null;
+    Object.assign(ui, { sort: "", all: false, more: false, notice: "" }, aim?.ui);
+    try { sessionStorage.setItem(PLACES, JSON.stringify(places)); } catch (_) { /* 存不下就只留在這次開啟期間 */ }
+    paintBack();
+  }
+
+  function paintBack() {
+    backButton.hidden = at === 0;
+    const title = places[at - 1]?.title;
+    backButton.setAttribute("aria-label", title ? `返回${title}` : "返回上一頁");
+  }
+
+  // 回到記住的位置；內容比較慢出來時，每次重畫都再試一次
+  function land() {
+    if (!aim) return;
+    if (Date.now() > aim.until) { aim = null; return; }
+    const box = scroller();
+    unfold(aim.folds);
+    const tables = main.querySelectorAll(TABLES);
+    if (tables.length === aim.sides.length) tables.forEach((node, index) => { node.scrollLeft = aim.sides[index]; });
+    box.scrollTop = aim.top;
+    if (Math.abs(box.scrollTop - aim.top) < 2) aim = null;
+  }
+
+  paintBack();
+  backButton.addEventListener("click", () => history.back());
+  for (const type of ["touchstart", "wheel", "keydown", "pointerdown"]) document.addEventListener(type, () => { aim = null; }, { passive: true, capture: true });
 
   const sortOf = (fallback) => ui.sort || fallback;
   const draw = { run: () => {} };
@@ -84,6 +146,7 @@
 
   function showGroup(kind, name) {
     mark("#groups");
+    if (kind === "mine" && Own.isMine(name)) name = Own.MINE; // 舊網址的「目前持股」
     const mine = data.mine.find((item) => item.name === name);
     const theme = data.themes.find((item) => item.name === name);
     // 標籤的網址是「名單」或「名單/環節」
@@ -98,7 +161,8 @@
     if (!summary) return showMarket();
     const sort = sortOf(kind === "mine" ? "name" : list ? "item" : "foreign5"); // 標籤頁先照環節的順序排
     const title = list ? [list.name, group].filter(Boolean).join("：") : name;
-    main.innerHTML = V.groups(data, { kind, name, title, summary, missing, list, group, compare: list ? TagView.compare(list, group, stocks, sort) : "", removable: mine?.removable }, rows, { ...ui, sort });
+    const covers = (code) => name === Own.MINE || mine?.codes.includes(code);
+    main.innerHTML = V.groups(data, { kind, name, title, summary, missing, list, group, codes: mine?.codes, covers, compare: list ? TagView.compare(list, group, stocks, sort) : "", removable: mine?.removable }, rows, { ...ui, sort });
     draw.run = () => {};
     source.watch?.(rows.slice().sort((a, b) => b.value - a.value).map((row) => row.code));
     return undefined;
@@ -106,8 +170,9 @@
 
   // 選單的「族群」：先看自己的清單，沒有就看第一個官方產業；產業分類比行情晚到，先說明，到了會自己重畫
   function showFirstGroup() {
-    const first = data.mine[0] || data.industries[0];
-    if (first) return showGroup(data.mine[0] ? "mine" : "industry", first.name);
+    const mine = data.mine.find((item) => item.codes.length);
+    const first = mine || data.industries[0];
+    if (first) return showGroup(mine ? "mine" : "industry", first.name);
     mark("#groups");
     draw.run = () => {};
     main.innerHTML = '<h1>族群</h1><p role="status">產業分類還在讀取，讀到會自己更新。也可以先看<a href="#tags">概念股標籤</a>。</p>';
@@ -161,6 +226,7 @@
     main.innerHTML = `<section class="stock-head"><div><p class="muted">${row ? `${row.code}　${row.market}　${row.industry}` : ""}</p><h1></h1></div></section><p class="muted" role="status">讀取中</p>`;
     main.querySelector("h1").textContent = row?.name || Tags.NAMES[code] || code;
     ui.open.clear();
+    aim?.open.forEach((id) => ui.open.add(id));
     let queued = 0;
     const show = (item) => {
       if (own !== turn) return;
@@ -192,6 +258,7 @@
     };
     if (document.querySelector("#stockChart")) draw.run();
     restore();
+    land();
   }
 
   async function showCompare(a, b) {
@@ -200,14 +267,14 @@
     main.innerHTML = '<h1>兩檔比較</h1><p class="muted" role="status">讀取中</p>';
     draw.run = () => {};
     const models = await source.compare(a, b);
-    if (own === turn) main.innerHTML = V.compare(...models);
+    if (own === turn) { main.innerHTML = V.compare(...models); land(); }
   }
 
   // 產業鏈地圖自己管畫面與捲動，見 chain_map.js
   function showChain(id, segment) {
     mark("#chains");
     draw.run = () => {};
-    globalThis.TwStockChainMap.show(main, { id, segment, data, stocks, source, redraw: () => { if (/^chains?$/.test(screen)) route(true); } });
+    globalThis.TwStockChainMap.show(main, { id, segment, data, stocks, source, returning: Boolean(aim), redraw: () => { if (/^chains?$/.test(screen)) route(true); } });
   }
 
   function route(keep = false) {
@@ -235,6 +302,7 @@
     else return;
     if (kind !== "stock") draw.run();
     restore();
+    land();
   }
 
   function suggest() {
@@ -273,8 +341,8 @@
     const redraw = () => { if (screen === "stock" && location.hash.includes(code)) paintStock(source.item(code), stocks.get(code)); };
     if (event.target.matches("[data-ab-line]")) { source.setLine(event.target.value).then(redraw); return; }
     // 筆記與換環節由個股透視的程式存檔，存好後重畫；打字中的欄位失焦才會觸發
-    if (code && event.target.matches("[data-insight-note],[data-insight-node]")) { setTimeout(redraw, 50); return; } if (event.target.id === "industryPick" && event.target.value) location.hash = `group-industry-${encodeURIComponent(event.target.value)}`; });
-  addEventListener("hashchange", () => { ui.sort = ""; ui.all = false; ui.more = false; route(); });
+    if (code && event.target.matches("[data-insight-note],[data-insight-node]")) { setTimeout(redraw, 50); return; } });
+  addEventListener("hashchange", () => { turnPage(); route(); });
   const find = (text) => { const value = text.trim(); return stocks.get(value.toUpperCase()) || Array.from(stocks.values()).find((row) => row.name === value) || Array.from(stocks.values()).find((row) => value && row.name.startsWith(value)); };
   /* 交易計畫：打字時即時試算，離開欄位就存檔 */
   const planOf = (form) => P.normalize(Object.fromEntries(new FormData(form)));
@@ -290,6 +358,7 @@
     event.preventDefault();
     if (event.target.id === "versus") { const other = find(event.target.elements.code.value); if (other) location.hash = `compare-${location.hash.split("-")[1]}-${other.code}`; return; }
     if (event.target.id === "planForm") { document.activeElement?.blur(); return; }
+    if (event.target.id === "ownForm") { saveOwnList(event.target); return; }
     if (event.target.id !== "importForm") return;
     try {
       const result = await source.importList(event.target.elements.name.value.trim(), event.target.elements.text.value);
@@ -298,6 +367,24 @@
       location.hash = `group-mine-${encodeURIComponent(result.name)}`;
     } catch (error) { document.querySelector("#importStatus").textContent = error.message; }
   });
+  // 名單頁的「儲存」：文字怎麼讀見 features/own_lists.js
+  async function saveOwnList(form) {
+    const name = form.dataset.own;
+    const text = form.elements.codes.value;
+    const names = new Map([...Object.entries(Tags.NAMES), ...Array.from(stocks.values(), (row) => [row.code, row.name])]);
+    // Yahoo 自選股整頁有股價，只認「代號.TW」那一行
+    const yahoo = /^\d{4,6}[A-Z]?\.TWO?$/m.test(text) ? Insight.parseWatchlistPaste(text).stocks.map((stock) => stock.code) : null;
+    const parsed = yahoo ? { codes: yahoo, doubts: [], unknown: [] } : Own.parse(text, Own.lookup([...names]));
+    try {
+      if (text.trim() && !parsed.codes.length) throw new Error("沒有認出股票代號或公司名稱。");
+      const kept = await source.saveOwn(name, parsed.codes);
+      document.activeElement?.blur();
+      data = source.current().data;
+      ui.notice = Own.report(name, parsed, kept);
+      route();
+    } catch (error) { document.querySelector("#ownStatus").textContent = error.message; }
+  }
+
   main.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-analyze],[data-remove],[data-insight-open]");
     if (!button) return;
@@ -311,7 +398,7 @@
     if (!now.data || !data) return;
     data = now.data;
     stocks = new Map(now.rows.map((row) => [row.code, row]));
-    const busy = () => main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select") || Boolean(document.querySelector("#importText")?.value); // 已貼上還沒送出的清單不能被重畫清掉
+    const busy = () => main.contains(document.activeElement) && document.activeElement.matches("input, textarea, select") || Array.from(main.querySelectorAll("#importText, #ownForm textarea")).some((box) => box.value !== box.defaultValue); // 已貼上還沒送出的名單不能被重畫清掉
     const whole = () => /^(market|world|group|groups|tags|chain|chains)$/.test(screen);
     if (whole()) whenStill(() => { if (whole() && !busy()) route(true); });
     if (screen === "stock" && stockDate && data.date > stockDate) { reloadStock(openCode()); return; }

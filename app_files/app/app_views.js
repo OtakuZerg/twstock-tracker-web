@@ -366,15 +366,18 @@
 
   const attentionLine = (data) => (data.watchedCount ? `<p><a href="#groups"><b>${data.attention.length ? `你的 ${data.watchedCount} 檔裡，今天先看 ${data.attention.length} 檔` : `你的 ${data.watchedCount} 檔今天沒有特別要看的`}</b></a></p>` : "");
 
-  function attention(data, ui) {
-    const list = data.attention || [];
-    if (!data.watchedCount) return `<section><h2>今天先看這幾檔</h2><p>還沒有持股或交易計畫。打開一檔股票，在「我的交易計畫」填上價格，到價時就會列在這裡。</p></section>`;
+  // current.covers：這一頁管哪些股票；「持股及觀察名單」連同名單以外、有交易計畫的一起看
+  function attention(data, ui, { name, covers = () => true }) {
+    const list = (data.attention || []).filter(({ row }) => covers(row.code));
+    const watched = (data.watched || []).filter((item) => covers(item.code));
+    if (!watched.length) return "";
     const shown = ui.more ? list : list.slice(0, 8);
-    const loading = data.levelsReady < data.watchedCount ? `均線資料備好 ${data.levelsReady}／${data.watchedCount} 檔。` : "";
+    const ready = watched.filter((item) => item.ready).length;
+    const loading = ready < watched.length ? `均線資料備好 ${ready}／${watched.length} 檔。` : "";
     return `<section><div class="bar"><h2>${list.length ? `今天先看這 ${list.length} 檔` : "今天沒有特別要看的"}</h2></div>
       ${list.length ? `<ul class="watchlist">${shown.map(({ row, reasons }) => `<li><a href="#stock-${esc(row.code)}"><b>${esc(row.name)}</b><small>${esc(row.code)}</small></a><span class="now">${esc(I.priceText(row.close))} ${changes(row.change, row.pct, "元", 1)}</span><span><b>${esc(reasons[0].text)}</b>${reasons.length > 1 ? `<br><span class="muted">${esc(reasons.slice(1).map((item) => item.text).join("；"))}</span>` : ""}</span></li>`).join("")}</ul>` : "<p>沒有碰到你設的價格，也沒有新公告、跌破或站回均線、單日漲跌 5% 以上，或接近推估追繳價。</p>"}
       ${list.length > shown.length ? `<p><button type="button" class="plain" data-more>再看其他 ${list.length - shown.length} 檔</button></p>` : ""}
-      <p class="note">範圍是目前持股和有交易計畫的 ${data.watchedCount} 檔，先列你自己設的價格，再列追繳風險、公告、均線、漲跌和籌碼。${loading}這是提醒你去看，不是買賣建議。</p></section>`;
+      <p class="note">範圍是${name === globalScope.TwStockOwnLists.MINE ? "這份名單和有交易計畫" : "這份名單"}的 ${watched.length} 檔，先列你自己設的價格，再列追繳風險、公告、均線、漲跌和籌碼。${loading}這是提醒你去看，不是買賣建議。</p></section>`;
   }
 
   /* ---------- Groups 持股與族群 ---------- */
@@ -401,35 +404,40 @@
       ${list.map((row) => `<tr><th>${link(row)}</th>${named ? `<td class="text item">${named.items.get(row.code)?.html || ""}</td>` : ""}<td>${esc(I.priceText(row.close))}</td><td>${dayCell(row)}</td>${plans ? `<td>${planText(row, plans[row.code])}</td>` : ""}<td>${changeCell(row.change5, row.pct5)}</td><td>${yi(row.foreign5)}</td><td>${yi(row.trust5)}</td><td>${yi(row.dealer5)}</td><td>${yi(row.margin5)}</td><td class="text">${W.grade(verdicts[row.code]?.grade)}</td><td class="text wrap">${gradeNote(verdicts[row.code]?.grade)}</td></tr>`).join("")}</tbody></table></div>${list.some((row) => row.change === null && !row.live) ? '<p class="note">「不比價」是除權息當天，或前一天沒有成交，交易所不公布當天漲跌。</p>' : ""}`;
   }
 
-  // current.list：整理好的名單（標籤），current.group：其中一個環節。標籤頁先看環節比較和股票，選別的族群放在最下面
+  // current.list：整理好的名單（標籤），current.group：其中一個環節。每一頁最上面都是同一個分類選單，見 tag_view.js 的 picker
   function groups(data, current, rows, ui) {
-    const tab = (kind, name, label = name) => `<a href="#group-${kind}-${encodeURIComponent(name)}"${current.kind === kind && current.name === name ? ' aria-current="page"' : ""}>${esc(label)}</a>`;
     const g = current.summary;
     const short = rows.length > 60 && !ui.all;
     const tags = globalScope.TwStockTagView;
     const list = current.list;
-    const picker = `<section style="display:grid;gap:12px">
-        <div><h3>我的清單</h3>${data.mine.length ? `<div class="seg">${data.mine.map((item) => tab("mine", item.name)).join("")}</div>` : `<p class="muted">這台裝置還沒有持股或清單。${globalScope.TwStockWebEnv ? '到<a href="#device">設定</a>帶入電腦上的資料，或在下面貼上自選股。' : "在下面貼上自選股就會出現。"}</p>`}</div>
-        ${tags ? tags.entry(list?.name) : ""}
-        ${data.themes.length ? `<div><h3>題材（櫃買中心產業價值鏈）</h3><div class="seg">${data.themes.map((item) => tab("theme", item.name)).join("")}</div></div>` : ""}
-        ${data.screens?.length ? `<div><h3>全市場篩選（財報到最新一季）</h3><div class="seg">${data.screens.map((item) => tab("screen", item.name, `${item.name}（${item.codes.length}）`)).join("")}</div></div>` : ""}
-        <label><b>其他產業</b> <select id="industryPick" style="height:44px;max-width:100%;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px"><option value="">選一個產業</option>${data.industries.map((item) => `<option${current.kind === "industry" && current.name === item.name ? " selected" : ""}>${esc(item.name)}</option>`).join("")}</select></label>
-      </section>`;
     const missing = current.missing?.length ? `<p class="note">這 ${current.missing.length} 檔還沒有當日行情（上櫃資料未到、興櫃或停牌）：${current.missing.map((code) => `<a href="#stock-${esc(code)}">${esc([globalScope.TwStockTags?.NAMES[code], code].filter(Boolean).join(" "))}</a>`).join("、")}</p>` : "";
-    const table = `<section><div class="bar"><h2>${rows.length} 檔${short ? "，先列成交金額最大的 60 檔" : ""}</h2>${short ? `<button type="button" data-all>顯示全部</button>` : ""}</div>${stockTable(short ? rows.slice().sort((a, b) => b.value - a.value).slice(0, 60) : rows, data.verdicts, ui.sort, current.kind === "mine" ? data.plans : null, list ? tags.named(list, current.group) : null)}${missing}${list ? tags.sources(list) : ""}</section>`;
-    return `<section class="lead"><h1>${esc(current.title)}</h1>${status(data)}<p>${span(data)}${esc(g.state)}。今日 ${g.up} 檔上漲、${g.down} 檔下跌；${span(data)}外資 ${yi(g.foreign5)}、投信 ${yi(g.trust5)}、自營商 ${yi(g.dealer5)}，合計 ${yi(g.inst5)}；融資近 5 日 ${yi(g.margin5)}。${current.kind === "theme" ? `<a href="#chain-${esc(data.themes.find((item) => item.name === current.name)?.id)}">看上中下游</a>` : ""}${list ? '<a href="#tags">看其他標籤</a>' : ""}</p></section>
-      ${current.kind === "mine" ? attention(data, ui) : ""}
-      ${list ? `${current.compare || ""}${table}${picker}` : `${picker}${table}`}${data.editable ? importForm(data, current) : ""}`;
+    const own = current.kind === "mine";
+    const table = `<section><div class="bar"><h2>${rows.length} 檔${short ? "，先列成交金額最大的 60 檔" : ""}</h2>${short ? `<button type="button" class="plain" data-all>顯示全部</button>` : ""}</div>${stockTable(short ? rows.slice().sort((a, b) => b.value - a.value).slice(0, 60) : rows, data.verdicts, ui.sort, own ? data.plans : null, list ? tags.named(list, current.group) : null)}${missing}${list ? tags.sources(list) : ""}</section>`;
+    const theme = current.kind === "theme" && data.themes.find((item) => item.name === current.name);
+    const figures = `${status(data)}<p>${span(data)}${esc(g.state)}。今日 ${g.up} 檔上漲、${g.down} 檔下跌；${span(data)}外資 ${yi(g.foreign5)}、投信 ${yi(g.trust5)}、自營商 ${yi(g.dealer5)}，合計 ${yi(g.inst5)}；融資近 5 日 ${yi(g.margin5)}。${theme ? `<a href="#chain-${esc(theme.id)}">看上中下游</a>` : ""}</p>`;
+    const empty = own && !rows.length && !current.missing?.length;
+    const lead = `<section class="lead"><h1>${esc(current.title)}</h1>${ui.notice ? `<p role="status" class="coverage">${esc(ui.notice)}</p>` : ""}${empty ? "<p>這份名單還是空的，貼上股票代號就會出現在這裡。</p>" : figures}${tags?.twins(data, current) || ""}</section>`;
+    const body = !own ? `${current.compare || ""}${table}` : `${attention(data, ui, current)}${data.editable ? ownForm(current, empty) : ""}${empty ? "" : table}${data.editable ? moreLists(data, current) : ""}`;
+    return `${tags?.picker(data, current) || ""}${lead}${body}`;
   }
 
-  const importForm = (data, current) => `<section class="two">
-      <form class="edit" id="importForm"><h2>貼上自選股</h2>
-        <label>群組名稱<input id="importName" name="name" maxlength="20" placeholder="例如：存股"></label>
+  // 改「持股及觀察名單」或自己的其他名單；電腦外掛裡舊版工具的持股會自動列進來
+  function ownForm(current, empty) {
+    const legacy = current.name === globalScope.TwStockOwnLists.MINE && !globalScope.TwStockWebEnv ? `<a href="main.html?tab=market">舊版工具「作戰首頁」</a>裡的持股會自動列進來，要拿掉請到那裡。` : "";
+    const form = `<form class="edit" id="ownForm" data-own="${esc(current.name)}"><label>股票代號或公司名稱，用空格或換行隔開<textarea name="codes" rows="4" autocomplete="off" autocapitalize="characters" spellcheck="false">${esc((current.codes || []).join(" "))}</textarea></label>
+        <p><button type="submit">儲存</button> <span role="status" id="ownStatus"></span></p>
+        <p class="note">${legacy}名單只存在這個${globalScope.TwStockWebEnv ? "手機或瀏覽器" : "瀏覽器"}，不會上傳。</p></form>`;
+    return empty ? `<section>${form}</section>` : `<details class="more"><summary>增減「${esc(current.name)}」的股票</summary>${form}</details>`;
+  }
+
+  const moreLists = (data, current) => `<section class="two">
+      <details class="more"><summary>新增其他名單</summary><form class="edit" id="importForm">
+        <label>名單名稱<input id="importName" name="name" maxlength="20" placeholder="例如：存股"></label>
         <label>Yahoo 自選股整頁，或直接打代號<textarea id="importText" name="text" rows="4"></textarea></label>
-        <p><button type="submit">加入群組</button> <span role="status" id="importStatus"></span></p>
-        <p class="note">同名群組會換成新貼的內容。清單只存在這個瀏覽器，不會上傳。</p></form>
-      <div class="edit"><h2>更新分類</h2><p>${esc(data.analysis || (data.backfillLeft ? `全市場財報與月營收還差 ${data.backfillLeft} 張表，開著本頁會在背景慢慢補，補齊後每一檔都會自動分類。想先看自己的清單，可以按下面的按鈕逐檔分析。` : "分類由全市場財報自動計算，新一季公布後會跟著更新。按下面的按鈕會再加上現金流量與股價，算得更完整。"))}</p>
-        <p><button type="button" data-analyze>${data.analyzing ? "停止" : "分析我的清單"}</button>${current.kind === "mine" && current.removable ? ` <button type="button" class="quiet" data-remove="${esc(current.name)}">移除「${esc(current.name)}」</button>` : ""}</p></div></section>`;
+        <p><button type="submit">加入名單</button> <span role="status" id="importStatus"></span></p>
+        <p class="note">同名的名單會換成新貼的內容。只存在這個瀏覽器，不會上傳。</p></form></details>
+      <div class="edit"><h2>更新 A–D 分類</h2><p>${esc(data.analysis || (data.backfillLeft ? `全市場財報與月營收還差 ${data.backfillLeft} 張表，開著本頁會在背景慢慢補，補齊後每一檔都會自動分類。想先看自己的名單，可以按下面的按鈕逐檔分析。` : "分類由全市場財報自動計算，新一季公布後會跟著更新。按下面的按鈕會再加上現金流量與股價，算得更完整。"))}</p>
+        <p><button type="button" data-analyze>${data.analyzing ? "停止" : "分析我的名單"}</button>${current.removable ? ` <button type="button" class="quiet" data-remove="${esc(current.name)}">移除「${esc(current.name)}」</button>` : ""}</p></div></section>`;
 
   /* ---------- Stock 個股 ---------- */
 

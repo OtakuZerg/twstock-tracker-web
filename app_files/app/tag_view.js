@@ -1,8 +1,8 @@
 "use strict";
 
 /*
- * Tag views (v26.21)
- * 標籤的畫面：個股頁的標籤列、標籤頁的環節比較、全部標籤總覽、上方搜尋。
+ * Tag views (v26.23)
+ * 分類與標籤的畫面：族群頁的分類選單、個股頁的標籤列、標籤頁的環節比較、全部標籤總覽、上方搜尋。
  * 資料只有一份，在 features/stock_tags.js；沒有上過任何一張圖的股票只有官方產業別，不替它猜題材。
  */
 (() => {
@@ -58,16 +58,58 @@
   /* ---------- All tags 全部標籤 ---------- */
 
   const areas = () => [...new Set(Tags.LISTS.map((list) => list.area))];
-  const chips = (current = "") => areas().map((area) => `<div><h4>${esc(area)}</h4><div class="seg">${Tags.LISTS.filter((list) => list.area === area).map((list) => `<a href="${href(list.name)}"${list.name === current ? ' aria-current="page"' : ""}>${esc(list.name)}（${Tags.codesOf(list).length}）</a>`).join("")}</div></div>`).join("");
-
-  // 族群頁上的入口；標籤很多，先收起來，不把股票表推得太下面
-  const entry = (current = "") => `<div><h3>概念股標籤</h3><p><a href="#tags">比較全部 ${Tags.LISTS.length} 個標籤</a></p><details class="tagpick"><summary>選一個標籤</summary>${chips(current)}</details></div>`;
 
   function overview(data, stocks, sort) {
     const rows = Tags.LISTS.map((list) => F.summarize(list.name, Tags.codesOf(list).map((code) => stocks.get(code)).filter(Boolean)));
-    return `<section class="lead"><h1>概念股標籤</h1><p>${Tags.LISTS.length} 個標籤、${Object.keys(Tags.NAMES).length} 檔股票。點標籤看各環節的比較和成員；一檔股票可以同時有好幾個標籤。</p></section>
-      <section>${globalThis.TwStockAppViews.groupTable(rows, sort, "list", "標籤")}<p class="note" style="margin-top:8px">漲跌是成員的中位數，買賣超是金額合計。同一檔會算進它的每一個標籤，所以標籤之間不能相加。分類整理自口袋證券的圖表，每個標籤頁最下面有出處與日期。</p></section>
-      <section class="tagpick"><h2>依領域找</h2>${chips()}</section>`;
+    return `${picker(data, { kind: "tags" })}<section class="lead"><h1>概念股標籤比較</h1><p>${Tags.LISTS.length} 個標籤、${Object.keys(Tags.NAMES).length} 檔股票。點標籤看各環節的比較和成員；一檔股票可以同時有好幾個標籤。</p></section>
+      <section>${globalThis.TwStockAppViews.groupTable(rows, sort, "list", "標籤")}<p class="note" style="margin-top:8px">漲跌是成員的中位數，買賣超是金額合計。同一檔會算進它的每一個標籤，所以標籤之間不能相加。分類整理自口袋證券的圖表，每個標籤頁最下面有出處與日期。</p></section>`;
+  }
+
+  /* ---------- Category picker 分類選單 ---------- */
+
+  // 官方產業別、櫃買中心題材和概念股標籤排進同一套領域；沒寫到的官方產業放最後一組
+  const PLACES = {
+    "AI 伺服器": { industries: ["電腦及週邊設備業"], themes: ["5300"] }, "光通訊與衛星": { industries: ["通信網路業"] }, "半導體": { industries: ["半導體業"] },
+    "電路板與材料": { industries: ["電子零組件業"], themes: ["J000"] }, "機器人與工業電腦": { industries: ["電機機械"] }, "資訊安全": { industries: ["資訊服務業", "數位雲端"] },
+    "國防與運輸": { industries: ["汽車工業"], themes: ["A300"] }, "其他電子": { industries: ["光電業", "其他電子業", "電子通路業"] }, "能源與電網": { industries: ["綠能環保", "電器電纜", "油電燃氣業"], themes: ["AD10"] }
+  };
+  // 同一個主題只放一個入口，另一份名單從那一頁連過去
+  const SAME = [{ list: "低軌衛星", theme: "4100" }, { list: "資安", theme: "5500" }, { list: "PCB 產業鏈", theme: "L000" }, { list: "航運", industry: "航運業" }, { industry: "半導體業", theme: "D000" }, { industry: "金融保險業", theme: "U000" }];
+  const REST = "金融、民生與傳統產業";
+  const FRONT = 5; // 最前面先列成交金額最大的幾個官方產業
+
+  function picker(data, current) {
+    const on = (kind, name) => (current.kind === kind && (current.list?.name || current.name) === name ? ' aria-current="page"' : "");
+    const chip = (kind, name, count) => `<a href="#group-${kind}-${encodeURIComponent(name)}"${on(kind, name)}>${esc(name)}${count === undefined ? "" : `（${count}）`}</a>`;
+    const hidden = { industry: new Set(SAME.filter((item) => item.list && item.industry).map((item) => item.industry)), theme: new Set(SAME.map((item) => item.theme).filter(Boolean)) };
+    const industries = new Map(data.industries.map((group) => [group.name, group]));
+    const official = (name) => (industries.has(name) && !hidden.industry.has(name) ? chip("industry", name, industries.get(name).count) : "");
+    const theme = (id) => { const found = data.themes.find((item) => item.id === id); return found ? chip("theme", found.name, found.codes?.length) : ""; };
+    const placed = new Set(Object.values(PLACES).flatMap((place) => place.industries));
+    const [tagged, others] = [areas().slice(0, -1), areas().slice(-1)];
+    const parts = [...tagged, "其他電子", "能源與電網", ...others].map((area) => [area, [...(PLACES[area]?.industries || []).map(official), ...(PLACES[area]?.themes || []).map(theme), ...Tags.LISTS.filter((list) => list.area === area).map((list) => chip("list", list.name, Tags.codesOf(list).length))]]);
+    parts.push([REST, data.industries.filter((group) => !placed.has(group.name)).map((group) => official(group.name))]);
+    if (data.screens?.length) parts.push(["用財報篩選（到最新一季）", data.screens.map((item) => chip("screen", item.name, item.codes.length))]);
+
+    const front = [...data.mine.map((item) => ["mine", item.name]), ...data.industries.slice(0, FRONT).map((group) => ["industry", group.name])];
+    const here = current.list?.name || current.name;
+    if (here && !front.some(([kind, name]) => kind === current.kind && name === here)) front.push([current.kind, here]);
+    return `<nav class="cats" aria-label="分類"><div class="seg">${front.map(([kind, name]) => chip(kind, name)).join("")}</div>
+      <details><summary>全部分類</summary><p><a href="#tags"${current.kind === "tags" ? ' aria-current="page"' : ""}>比較 ${Tags.LISTS.length} 個概念股標籤</a></p>${parts.map(([area, items]) => [area, items.join("")]).filter(([, items]) => items).map(([area, items]) => `<h4>${esc(area)}</h4><div class="seg">${items}</div>`).join("")}
+      <p class="note">官方產業別（例如半導體業）一檔只有一個；概念股標籤整理自圖表，一檔可以有好幾個。</p></details></nav>`;
+  }
+
+  // 同一個主題的另一份名單
+  function twins(data, current) {
+    const here = current.list?.name || current.name;
+    const mine = SAME.find((item) => (current.kind === "list" ? item.list === here : current.kind === "industry" ? item.industry === here : current.kind === "theme" && data.themes.find((row) => row.name === here)?.id === item.theme));
+    const found = mine?.theme && data.themes.find((row) => row.id === mine.theme);
+    const links = !mine ? [] : [
+      current.kind !== "list" && mine.list ? `<a href="${href(mine.list)}">概念股標籤「${esc(mine.list)}」（有環節比較）</a>` : "",
+      current.kind !== "industry" && mine.industry ? `<a href="${industryHref(mine.industry)}">官方產業「${esc(mine.industry)}」全部公司</a>` : "",
+      current.kind !== "theme" && found ? `<a href="#group-theme-${encodeURIComponent(found.name)}">櫃買中心題材「${esc(found.name)}」${found.codes?.length ? ` ${found.codes.length} 檔` : ""}</a>` : ""
+    ].filter(Boolean);
+    return links.length ? `<p>同一個主題還有：${links.join("、")}。</p>` : "";
   }
 
   /* ---------- Search 搜尋 ---------- */
@@ -91,5 +133,5 @@
   // 選股頁的篩選選單
   const options = (current) => `<option value="">不限</option>${areas().map((area) => `<optgroup label="${esc(area)}">${Tags.LISTS.filter((list) => list.area === area).map((list) => `<option${list.name === current ? " selected" : ""}>${esc(list.name)}</option>`).join("")}</optgroup>`).join("")}`;
 
-  globalThis.TwStockTagView = { href, stockTags, named, compare, sources, entry, overview, suggest, unquoted, options };
+  globalThis.TwStockTagView = { href, stockTags, named, compare, sources, picker, twins, overview, suggest, unquoted, options };
 })();

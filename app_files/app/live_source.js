@@ -285,10 +285,14 @@
     };
   }
 
+  // 「持股及觀察名單」是一份：舊版設定裡的持股，加上在這裡貼的（存在 personal.groups）
+  const ownCodes = () => Array.from(new Set([...holdings, ...C.personal().groups.filter((group) => globalThis.TwStockOwnLists.isMine(group.name)).flatMap((group) => group.stocks.map((stock) => stock.code))]));
+
   function mine() {
-    const groups = C.personal().groups.map((group) => ({ name: group.name, codes: group.stocks.map((stock) => stock.code), removable: true }));
+    const { MINE, isMine } = globalThis.TwStockOwnLists;
+    // 這一份固定排在最前面，空的也列出來，點進去就能貼上代號
     return {
-      mine: [...(holdings.length ? [{ name: "目前持股", codes: holdings }] : []), ...groups.filter((group) => group.name !== "目前持股")],
+      mine: [{ name: MINE, codes: ownCodes() }, ...C.personal().groups.filter((group) => !isMine(group.name)).map((group) => ({ name: group.name, codes: group.stocks.map((stock) => stock.code), removable: true }))],
       verdicts: C.view.verdicts, editable: true, analyzing, analysis, backfillLeft: C.view.backfillLeft || 0
     };
   }
@@ -458,7 +462,7 @@
     return plan;
   }
 
-  const watched = () => Array.from(new Set([...holdings, ...Object.keys(plans)]));
+  const watched = () => Array.from(new Set([...ownCodes(), ...Object.keys(plans)]));
 
   // Yahoo 的最新一天有時晚幾個小時才出現；剛好只差這一天時，用交易所公布的四價補上
   function withClose(code, list) {
@@ -736,10 +740,15 @@
     notify();
   }
 
-  async function loadTrend() {
+  // 大盤頁已經抓到的那幾天先拿來用，選股頁不必等每股盈餘讀完
+  async function useLoadedDays() {
     trend ||= (await C.cacheGet("flow:trend")) || { fetchedAt: 0, days: {} };
-    if (running) await running; // 先讓眼前要用的表抓完
     if (copyDays()) await saveTrend();
+  }
+
+  async function loadTrend() {
+    if (running) await running; // 先讓眼前要用的表抓完
+    await useLoadedDays();
     const newest = Object.keys(trend.days).sort().pop() || "";
     const keys = index.map((row) => row[0].replace(/-/g, "")).filter((key) => key <= newest).slice(-TREND_DAYS).reverse();
     const jobs = keys.flatMap((key) => marketsOf.filter(([part]) => !trend.days[key]?.[part] && (part === "twse" || canReadOtc())).map(([part, id]) => ({ key, part, table: TABLES.find((item) => item[0] === id) })));
@@ -812,7 +821,7 @@
     const mineRows = live.filter((row) => own.has(row.code));
     const growth = live.filter((row) => grades[row.code]?.known === 4 && grades[row.code].met === 4);
     const liveNow = Object.fromEntries(Object.entries(liveIndex).filter(([, item]) => item.sourceDate.slice(0, 10) > (snapshot?.date || "")));
-    return { rows: live, plans, quoteNote, live: liveNow, strength: strengthNow(live), verdicts: verdictsNow(), events, screens: Object.keys(grades).length ? [{ name: "25% 成長四項全過", codes: growth.map((row) => row.code) }, { name: "營收與本業都成長", codes: live.filter((row) => grades[row.code]?.id === "AB").map((row) => row.code) }] : [], attention: P.attention(mineRows, { plans, levels, calls, events, today: Q.dateKeyInTaipei(), date: snapshot?.date }), watchedCount: mineRows.length, levelsReady: mineRows.filter((row) => levels[row.code]?.date === snapshot?.date).length };
+    return { rows: live, plans, quoteNote, live: liveNow, strength: strengthNow(live), verdicts: verdictsNow(), events, screens: Object.keys(grades).length ? [{ name: "25% 成長四項全過", codes: growth.map((row) => row.code) }, { name: "營收與本業都成長", codes: live.filter((row) => grades[row.code]?.id === "AB").map((row) => row.code) }] : [], attention: P.attention(mineRows, { plans, levels, calls, events, today: Q.dateKeyInTaipei(), date: snapshot?.date }), watchedCount: mineRows.length, watched: mineRows.map((row) => ({ code: row.code, ready: levels[row.code]?.date === snapshot?.date })) };
   }
 
   /* ---------- Intraday quotes 盤中價 ---------- */
@@ -989,7 +998,7 @@
       inflight.set(id, job);
       return job;
     };
-    const jobs = [start("market", refresh), start("trend", async () => { if (running) await Promise.race([running, new Promise((resolve) => setTimeout(resolve, 12000))]); await loadEps(); await loadTrend(); }), start("events", loadEvents), start("holders", loadHolders), start("risk", loadRiskInputs), start("futures", loadFutures), start("world", loadWorld)];
+    const jobs = [start("market", refresh), start("trend", async () => { if (running) await Promise.race([running, new Promise((resolve) => setTimeout(resolve, 12000))]); await useLoadedDays(); running?.then(useLoadedDays, () => {}); await loadEps(); await loadTrend(); }), start("events", loadEvents), start("holders", loadHolders), start("risk", loadRiskInputs), start("futures", loadFutures), start("world", loadWorld)];
     const first = [];
     if (force) first.push(start("quotes", updateQuotes));
     if (force && code) first.push(start("stock", () => C.loadBundle(code, { force: true })));
@@ -1196,12 +1205,40 @@
     if (!parsed.stocks.length) throw new Error("沒有認出股票代號。");
     const own = C.personal();
     const title = name || parsed.suggestedName || `清單 ${own.groups.length + 1}`;
+    const { MINE, isMine } = globalThis.TwStockOwnLists;
+    if (isMine(title)) { await saveOwn(MINE, parsed.stocks.map((stock) => stock.code)); return { name: MINE, count: parsed.stocks.length }; }
     const at = own.groups.findIndex((group) => group.name === title);
     if (at >= 0) own.groups[at] = { name: title, stocks: parsed.stocks };
     else own.groups.push({ name: title, stocks: parsed.stocks });
     await C.savePersonal();
     tell();
     return { name: title, count: parsed.stocks.length };
+  }
+
+  // 直接改名單，清空就拿掉那份。「持股及觀察名單」裡原本的持股留在舊版設定，其餘存在這裡；
+  // 電腦外掛的持股由舊版工具維護（那裡還有別的欄位），不從這裡拿掉，回傳沒能拿掉的代號
+  async function saveOwn(name, codes) {
+    const { MINE, isMine } = globalThis.TwStockOwnLists;
+    const own = C.personal();
+    const by = new Map(rows.map((row) => [row.code, row]));
+    const whole = isMine(name);
+    const same = (group) => (whole ? isMine(group.name) : group.name === name);
+    const dropped = whole ? holdings.filter((code) => !codes.includes(code)) : [];
+    if (dropped.length && globalThis.TwStockWebEnv) {
+      holdings = holdings.filter((code) => codes.includes(code));
+      await chrome.storage.local.set({ tsmcTerafabStockRadarV1: { holdings: holdings.map((code) => ({ code })) } });
+      await C.cacheSet("flow:holdings", holdings);
+    }
+    const known = new Map(own.groups.filter(same).flatMap((group) => group.stocks.map((stock) => [stock.code, stock])));
+    const stocks = codes.filter((code) => !whole || !holdings.includes(code)).map((code) => known.get(code) || { code, name: by.get(code)?.name || "" });
+    const at = own.groups.findIndex(same);
+    const groups = own.groups.filter((group) => !same(group));
+    if (stocks.length) groups.splice(at < 0 ? groups.length : at, 0, { name: whole ? MINE : name, stocks });
+    own.groups = groups;
+    await C.savePersonal();
+    loadLevels();
+    tell();
+    return globalThis.TwStockWebEnv ? [] : dropped;
   }
 
   async function removeList(name) {
@@ -1252,7 +1289,7 @@
     chain: (id) => C.loadIndustry(id),
     chainFacts: () => ({ revenues: C.view.market?.revenues || {}, valuations: C.view.market?.valuations || {}, anchors: anchorDates().map((anchor) => ({ ...anchor, closes: anchors.get(anchor.date.replace(/-/g, "")) || null })) }),
     world: worldView, watchWorld, picks: pickList, facts: factsOf,
-    live: true, status, sync, market, stock, compare, importList, removeList, analyze, setLine, savePlan, watch, themeCodes, item: (code) => itemFor(code, false), stocks: async () => rows,
+    live: true, status, sync, market, stock, compare, importList, saveOwn, removeList, analyze, setLine, savePlan, watch, themeCodes, item: (code) => itemFor(code, false), stocks: async () => rows,
     current: () => { const { rows: live, ...extra } = overlay(); return { data: snapshot && { ...snapshot, ...mine(), ...extra }, rows: live }; }, subscribe: (listener) => listeners.add(listener), refresh
   };
 }

@@ -147,7 +147,7 @@
       <span class="cm-name">${chain.staged && item.parent ? `<small>${esc(item.parent)}</small>` : ""}${esc(short(item.name))}</span><b>${esc(info.text(item))}</b>
       <span class="cm-read">${esc(metric === "yoy" ? pace(item) : reading(item))}</span>
       <span class="cm-facts">${item.buying}／${item.known} 檔買超　股價 ${percent(item.pct5)}　營收 ${percent(item.yoy, 0)}</span>
-      ${item.mine.length ? `<span class="cm-mine">你有：${esc(names(item.mine))}</span>` : ""}</a>`;
+      ${item.mine.length ? `<span class="cm-mine">你的名單：${esc(names(item.mine))}</span>` : ""}</a>`;
   }
 
   function map(chain, metric, current) {
@@ -179,7 +179,7 @@
     const bit = (item, word) => (item ? `${word}<a href="${linkTo(chain.id, item.id)}">${esc(short(item.name))}</a>（${colored(item.inst5, yi(item.inst5))}，${esc(reading(item))}）` : "");
     const line = [bit(chain.most, `法人${span(data)}買最多的是`), bit(chain.least, `${chain.most ? "賣最多的是" : `法人${span(data)}賣最多的是`}`)].filter(Boolean).join("；");
     return `<section class="lead"><p><a href="#chains">全部產業鏈</a></p><h1>${esc(chain.name)}產業鏈</h1>${notes(data)}<p>${line || `法人${span(data)}在這條鏈的進出不明顯`}。</p>
-        ${chain.mine.length ? `<p>你的持股有 ${chain.mine.length} 檔在這條鏈：${esc(names(chain.mine))}。</p>` : ""}</section>
+        ${chain.mine.length ? `<p>你的名單有 ${chain.mine.length} 檔在這條鏈：${esc(names(chain.mine))}。</p>` : ""}</section>
       <section id="cm-map"><div class="bar"><div class="seg" role="group" aria-label="顏色代表">${Object.entries(METRICS).map(([id, item]) => `<button type="button" data-chain-metric="${id}" aria-pressed="${metric === id}">${item.label}</button>`).join("")}</div>
           <label class="inline">換一條 <select data-chain-pick>${CHAINS.map(([id, name]) => `<option value="${id}"${id === chain.id ? " selected" : ""}>${esc(name)}</option>`).join("")}</select></label></div>
         ${map(chain, metric, selected?.id)}
@@ -197,7 +197,7 @@
         <p class="note cm-note">來源：證交所與櫃買中心三大法人買賣超日報、每日收盤行情。金額是每天買賣超股數乘當天收盤價。</p></section>`;
   }
 
-  const CHAIN_COLUMNS = [["name", "產業鏈"], ["pct5", "近 5 日"], ["foreign5", "外資 5 日"], ["trust5", "投信 5 日"], ["inst5", "合計 5 日"], ["yoy", "營收年增"], ["own", "你的持股"], ["", "買最多的環節", true], ["", "賣最多的環節", true]];
+  const CHAIN_COLUMNS = [["name", "產業鏈"], ["pct5", "近 5 日"], ["foreign5", "外資 5 日"], ["trust5", "投信 5 日"], ["inst5", "合計 5 日"], ["yoy", "營收年增"], ["own", "你的名單"], ["", "買最多的環節", true], ["", "賣最多的環節", true]];
 
   function overview(chains, data, facts, failed) {
     if (!chains.length && needsRelay()) return industryPage(data);
@@ -307,9 +307,9 @@
     if (focus) host.querySelector(focus)?.focus({ preventScroll: true });
     const selected = chain.segments.find((item) => item.id === current);
     if (selected) source.watch?.(selected.rows.map((row) => row.code));
-    // 剛點進一個環節才捲到比較表；資料更新造成的重畫維持原位置
+    // 剛點進一個環節才捲到比較表；資料更新造成的重畫和按「返回」維持原位置
     const key = `${id}-${current}`;
-    if (selected && key !== last) requestAnimationFrame(() => document.getElementById("segment")?.scrollIntoView({ block: "start" }));
+    if (selected && key !== last && !input.returning) requestAnimationFrame(() => document.getElementById("segment")?.scrollIntoView({ block: "start" }));
     last = key;
   }
 

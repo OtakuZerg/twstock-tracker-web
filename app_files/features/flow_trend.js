@@ -17,6 +17,15 @@
     return run * sign;
   }
 
+  // 剛轉向：這一波只有 1 到 3 天，而前一波反方向連續 3 天以上。to 是現在的方向，before 是前一波連續幾天
+  function turn(values) {
+    const now = streak(values);
+    if (!now || Math.abs(now) > 3) return null;
+    const before = streak(values.slice(0, values.length - Math.abs(now)));
+    return Math.abs(before) >= 3 && Math.sign(before) === -Math.sign(now) ? { to: now > 0 ? "buy" : "sell", days: Math.abs(now), before: Math.abs(before), atLeast: Math.abs(before) + Math.abs(now) === values.length } : null;
+  }
+  const turnText = (item) => (item ? `先前連${item.to === "buy" ? "賣" : "買"}${item.atLeast ? "至少" : ""} ${item.before} 天` : "");
+
   // 天數不夠就回傳 null，不拿 12 天的合計說成 20 天
   function window(values, count) {
     if (values.length < count) return null;
@@ -54,8 +63,8 @@
     const foreign = days.map((day) => day.foreign);
     const trust = days.map((day) => day.trust);
     const share = (item) => (item && issued > 0 ? item.sum * 1000 / issued * 100 : null);
-    const f = { streak: streak(foreign), five: window(foreign, 5), ten: window(foreign, 10), twenty: window(foreign, 20), sixty: window(foreign, 60) };
-    const t = { streak: streak(trust), five: window(trust, 5), ten: window(trust, 10), twenty: window(trust, 20), sixty: window(trust, 60) };
+    const f = { streak: streak(foreign), turn: turn(foreign), five: window(foreign, 5), ten: window(foreign, 10), twenty: window(foreign, 20), sixty: window(foreign, 60) };
+    const t = { streak: streak(trust), turn: turn(trust), five: window(trust, 5), ten: window(trust, 10), twenty: window(trust, 20), sixty: window(trust, 60) };
     return {
       date: days[days.length - 1]?.date || "", count: days.length, days,
       foreign: { ...f, today: foreign[foreign.length - 1] ?? null, share20: share(f.twenty), share60: share(f.sixty), state: foreignState(f.five, f.twenty, f.sixty) },
@@ -93,14 +102,18 @@
 
   // 數字來自 scripts/backtest_flow_streaks.py（方法與全部結果見 docs/flow_streak_test.md）。只驗過上櫃股票。
   const TESTED = {
-    short: "過去五年上櫃股票的檢驗：外資或投信連買幾天，之後 20、60 個交易日沒有明顯比較好；外資 60 日累積買超多的，之後 60 個交易日平均只多約 1.7 個百分點。上市股票還沒驗。",
+    short: "過去五年上櫃股票的檢驗：外資或投信連買幾天，之後 20、60 個交易日沒有明顯比較好；外資 60 日累積買超多的，之後 60 個交易日平均只多約 1.7 個百分點。連賣幾天或剛轉向，也看不出穩定的差別。上市股票還沒驗。",
     rows: [
       ["外資連買 3 或 5 天", "沒有明顯比較好", "之後 20、60 個交易日和同一天其他股票差不多。"],
       ["外資 60 日累積買超多", "略好", "累積買超占成交量前兩成的股票，之後 60 個交易日平均多 1.7 個百分點（95% 信賴區間 0.7 到 2.8），但只有 42% 贏過平均。"],
-      ["投信連買 3 或 5 天", "看不出來", "2024 年 6 月以前比平均差、以後比平均好，前後不一致。"]
+      ["投信連買 3 或 5 天", "看不出來", "2024 年 6 月以前比平均差、以後比平均好，前後不一致。"],
+      ["外資連賣 3 或 5 天", "差別很小", "之後 20 個交易日和同一天其他股票差不多；60 個交易日平均差不到 1 個百分點。"],
+      ["外資 60 日累積賣超多", "可能略差，不穩定", "全部上櫃股票裡，之後 60 個交易日平均少 1.6 個百分點（95% 信賴區間少 0.6 到 2.8）；只看成交夠多的股票就不明確（少 4.5 到多 0.6）。"],
+      ["投信連賣 3 或 5 天", "看不出來", "校正多重檢驗後，和同一天其他股票沒有明確差別。"],
+      ["由買轉賣、由賣轉買", "看不出來", "外資和投信剛轉向之後，校正多重檢驗後都沒有明確差別。這裡只用來看籌碼變化，不是買進或賣出訊號。"]
     ],
-    note: "檢驗範圍：749 檔目前還在上櫃的股票，2021-12 到 2026-12，只算平均每天成交 2,000 萬元以上的日子，隔天收盤買進，和同一天的其他股票比，沒有扣交易成本。已下櫃的股票不在內，上市股票還沒驗，過去的結果不代表以後。"
+    note: "檢驗範圍：749 檔目前還在上櫃的股票，2021-12 到 2026-12，沒有特別寫的只算平均每天成交 2,000 萬元以上的日子，隔天收盤買進，和同一天的其他股票比，沒有扣交易成本。已下櫃的股票不在內，上市股票還沒驗，過去的結果不代表以後。"
   };
 
-  globalScope.TwStockFlowTrend = { streak, window, months, describe, runText, compact, series, fromChips, TESTED };
+  globalScope.TwStockFlowTrend = { streak, turn, turnText, window, months, describe, runText, compact, series, fromChips, TESTED };
 })(typeof globalThis !== "undefined" ? globalThis : self);
